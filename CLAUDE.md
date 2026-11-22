@@ -32,6 +32,7 @@ swift build                # build core and app
 swift test                 # core unit tests (Swift Testing)
 swift run AIChatExport     # run the app unbundled
 scripts/bundle.sh          # release build → build/AI Chat Export.app (ad-hoc signed)
+scripts/install.sh         # bundle, then install to ~/Applications for Spotlight (--system, --uninstall)
 ```
 
 - Tests use **Swift Testing** (`import Testing`, `@Test`, `#expect`). XCTest isn't available

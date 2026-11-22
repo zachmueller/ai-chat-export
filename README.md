@@ -20,12 +20,37 @@ isn't Claude-specific.
 
 ## Status
 
-v1 is complete (roadmap Phases 0–5). Build the app with `scripts/bundle.sh`, which writes
-`build/AI Chat Export.app`. The design and plan are in:
+v1 is complete (roadmap Phases 0–5). The design and plan are in:
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) lists the phased plan and checklists.
 - [docs/DESIGN.md](docs/DESIGN.md) covers architecture, the data model, Claude Code transcript
   format notes, and HTML output rules.
+
+## Install
+
+You build it yourself from source. There's no prebuilt download. You need macOS 14 or later and
+Apple's Command Line Tools. Xcode isn't required.
+
+```bash
+xcode-select --install          # skip if you already have Swift (`swift --version`)
+git clone <this repo's URL> ai-chat-export
+cd ai-chat-export
+scripts/install.sh
+```
+
+This builds a release copy of the app and installs it to `~/Applications/AI Chat Export.app`.
+Then press ⌘Space, type "AI Chat Export", and press Return. The app also appears in Launchpad.
+
+- **Update:** `git pull && scripts/install.sh`. If the app is running, the script quits it
+  before replacing it.
+- **Install for all users:** `scripts/install.sh --system` installs to `/Applications`
+  instead. Your account needs write access to that folder (admin accounts have it by default).
+- **Uninstall:** `scripts/install.sh --uninstall`.
+- **Build without installing:** `scripts/bundle.sh` writes `build/AI Chat Export.app`.
+
+The app is ad-hoc signed, not notarized. macOS doesn't block it because a copy you build
+yourself isn't quarantined. If you copy the `.app` to another Mac (for example by AirDrop or as
+a download), that Mac will quarantine it and refuse to open it. Build it on each Mac instead.
 
 ## Stack
 

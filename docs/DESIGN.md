@@ -473,6 +473,12 @@ in the core's `ConversationExporter`, so it's unit-tested.
     count as the build number. The bundle ID is `local.ai-chat-export`. The script fails if any
     SwiftPM resource bundles appear, because `Bundle.module` looks for them at the `.app` root,
     where codesign rejects them. Handle that when a target first needs resources.
+  - `scripts/install.sh` runs `bundle.sh`, quits any running copy, and copies the app with
+    `ditto` into `~/Applications`, or into `/Applications` with `--system`. It then registers
+    the app with `lsregister -f` and runs `mdimport`, so Spotlight finds it right away.
+    `--uninstall` unregisters the app and removes it from both locations. A local build has no
+    quarantine attribute, so Gatekeeper accepts the ad-hoc signature. A copied or downloaded
+    `.app` would be quarantined, so every user builds from source.
   - Tests use Swift Testing, because XCTest ships only with Xcode.
   - The app sets `NSApp.setActivationPolicy(.regular)` at launch so that `swift run` gives it a
     Dock icon, a menu bar, and keyboard focus.
@@ -553,3 +559,4 @@ in the core's `ConversationExporter`, so it's unit-tested.
 | 2026-11-23 | Root-level errors and the empty state show in the detail column | The sidebar was too narrow for `ContentUnavailableView`, which clipped the message. |
 | 2026-11-23 | The icon is drawn by a script at bundle time | Reviewable source instead of a binary, and no Xcode tools needed. |
 | 2026-11-23 | The version lives only in `ChatExportCore.version`. `bundle.sh` reads it from there. | Two copies kept "in sync" by a comment drift apart. |
+| 2026-11-23 | `scripts/install.sh` installs to `~/Applications` by default, with `--system` for `/Applications`. Users build from source, and no prebuilt `.app` is published. | `~/Applications` needs no admin rights, and Spotlight and Launchpad index it. A downloaded ad-hoc-signed app is quarantined and blocked, and notarization needs a paid Developer ID. |
