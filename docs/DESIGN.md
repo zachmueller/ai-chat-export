@@ -282,8 +282,13 @@ The app remembers the last-used options with `@AppStorage`.
 - **SwiftPM only. No Xcode project.** This builds with Command Line Tools alone.
   - `Package.swift` defines the `ChatExportCore` library, `ChatExportCoreTests`, and the
     `AIChatExport` executable target (the SwiftUI app).
+  - Layout: `Sources/ChatExportCore/`, `Sources/AIChatExport/`, `Tests/ChatExportCoreTests/`.
   - `scripts/bundle.sh` runs `swift build -c release` and assembles `build/AI Chat Export.app`
-    (`Contents/MacOS/`, `Info.plist`, `Resources/AppIcon.icns`), then ad-hoc signs it.
+    (`Contents/MacOS/`, `Info.plist`, and `Resources/AppIcon.icns` once Phase 5 adds an icon),
+    then ad-hoc signs it. The bundle ID is `local.ai-chat-export`. The script fails if any
+    SwiftPM resource bundles appear, because `Bundle.module` looks for them at the `.app` root,
+    where codesign rejects them. Handle that when a target first needs resources.
+  - Tests use Swift Testing, because XCTest ships only with Xcode.
   - The app sets `NSApp.setActivationPolicy(.regular)` at launch so that `swift run` gives it a
     Dock icon, a menu bar, and keyboard focus.
   - The icon is an `.iconset` turned into `.icns` with `iconutil`. There's no asset catalog,

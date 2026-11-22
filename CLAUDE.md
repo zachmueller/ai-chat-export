@@ -25,15 +25,19 @@ self-contained HTML. Read these before making changes:
 
 ## Commands
 
-SwiftPM only, with no Xcode project (Command Line Tools are enough). These get verified in
-Phase 0, once scaffolding exists.
+SwiftPM only, with no Xcode project (Command Line Tools are enough).
 
 ```bash
 swift build                # build core and app
-swift test                 # core unit tests
+swift test                 # core unit tests (Swift Testing)
 swift run AIChatExport     # run the app unbundled
 scripts/bundle.sh          # release build → build/AI Chat Export.app (ad-hoc signed)
 ```
+
+- Tests use **Swift Testing** (`import Testing`, `@Test`, `#expect`). XCTest isn't available
+  without Xcode.
+- The linker warnings about `/Library/Developer/CommandLineTools/Developer/...` search paths not
+  being found come from the Command Line Tools install. They're harmless, so ignore them.
 
 ## Reference
 

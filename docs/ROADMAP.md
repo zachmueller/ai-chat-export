@@ -9,13 +9,13 @@ off as they land, and add new items as they come up.
       DESIGN.md decision log).
 - [x] Choose the build setup: SwiftPM only, with `scripts/bundle.sh` (see DESIGN.md "Platform
       and packaging").
-- [ ] `Package.swift` with the `ChatExportCore` library, `ChatExportCoreTests`, and the
+- [x] `Package.swift` with the `ChatExportCore` library, `ChatExportCoreTests`, and the
       `AIChatExport` executable target. Swift 6 language mode, macOS 14, `swift-markdown`
       dependency.
-- [ ] `scripts/bundle.sh`: release build, `.app` layout with `Info.plist`, ad-hoc codesign.
-- [ ] Empty `NavigationSplitView` window that builds, runs with `swift run`, and launches from
+- [x] `scripts/bundle.sh`: release build, `.app` layout with `Info.plist`, ad-hoc codesign.
+- [x] Empty `NavigationSplitView` window that builds, runs with `swift run`, and launches from
       the bundled `.app`.
-- [ ] `CLAUDE.md` build and test commands verified (`swift build`, `swift test`, `swift run
+- [x] `CLAUDE.md` build and test commands verified (`swift build`, `swift test`, `swift run
       AIChatExport`, `scripts/bundle.sh`).
 
 ## Phase 1: Discovery and session index (core)
