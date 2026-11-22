@@ -25,6 +25,33 @@ import Testing
         let source = ClaudeCodeSource(root: missing, cache: .inMemory())
         #expect(throws: TranscriptSourceError.rootNotFound(missing)) { try source.listProjects() }
     }
+
+    @Test func rootThatIsAFileOrUnreadableThrows() throws {
+        let root = try FixtureRoot()
+        let file = root.file("-tmp-my-project", "b1.jsonl")
+        #expect(throws: TranscriptSourceError.rootNotFolder(file)) {
+            try ClaudeCodeSource(root: file, cache: .inMemory()).listProjects()
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: root.url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.url.path) }
+        #expect(throws: TranscriptSourceError.rootNotReadable(root.url)) { try root.source().listProjects() }
+    }
+
+    @Test func vanishedProjectThrows() throws {
+        let root = try FixtureRoot()
+        let source = root.source()
+        let project = try #require(try source.listProjects().first { $0.id == "-tmp-my-project" })
+        try FileManager.default.removeItem(at: project.url)
+        #expect(throws: TranscriptSourceError.projectNotReadable(project.url)) { try source.listSessions(in: project) }
+    }
+
+    @Test func errorsHaveAHeadlineAndAFix() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+        let error = TranscriptSourceError.rootNotFound(home)
+        #expect(error.errorDescription == "There’s no folder at ~/.claude/projects.")
+        #expect(error.recoverySuggestion?.contains("Settings") == true)
+    }
 }
 
 @Suite struct ClaudeCodeSessionTests {

@@ -20,7 +20,8 @@ isn't Claude-specific.
 
 ## Status
 
-Pre-implementation. The design and plan are in:
+v1 is complete (roadmap Phases 0–5). Build the app with `scripts/bundle.sh`, which writes
+`build/AI Chat Export.app`. The design and plan are in:
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) lists the phased plan and checklists.
 - [docs/DESIGN.md](docs/DESIGN.md) covers architecture, the data model, Claude Code transcript

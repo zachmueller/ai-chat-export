@@ -75,9 +75,11 @@ enum Block {
     case slashCommand(name: String, args: String, output: String?)
     case compaction(summary: String?, trigger: String?)
     case notice(NoticeKind, String)      // apiError, apiRetry, interrupted, taskEvent, commandOutput
+    case context(title: String, detail: String?)   // IDE context attached to a prompt
 }
 struct ToolResult     { toolUseID, content: [Block], isError, subagent: Subagent?,
-                        completions: [TaskCompletion] }
+                        completions: [TaskCompletion], savedOutput: SavedOutput? }
+struct SavedOutput    { size?, isComplete }   // output the harness saved outside the transcript
 struct Subagent       { agentID, agentType?, description?, conversation: Conversation }
 struct TaskCompletion { taskID?, status?, summary?, result?, timestamp? }
 ```
@@ -100,6 +102,9 @@ failing. When something breaks, fix the parser and add a fixture.
     <sessionId>/subagents/
       agent-<agentId>.jsonl         subagent transcript (isSidechain: true)
       agent-<agentId>.meta.json     {"agentType": "general-purpose", ...}
+    <sessionId>/tool-results/
+      <id>.txt, <toolu_id>.json     tool output too large for the transcript (rule 5b)
+      mcp-…-<n>.png                 images from tool results, already inline in the transcript
     memory/                         Claude Code memory files, not transcripts (ignore)
 ```
 
@@ -118,13 +123,13 @@ Each line is a JSON object with `type`. Records seen so far:
 | `user` | Keep. A human prompt (`text`, `image` blocks) or tool results (`tool_result` blocks). `message.content` can be a **string or an array**. |
 | `assistant` | Keep. Holds **one content block per record** (`text`, `thinking`, or `tool_use`; 4 of 25,000 records had more). Regroup by `message.id`. |
 | `system` | Partly keep. `subtype: compact_boundary` gives a compaction marker, `api_error` gives a retry notice, others (e.g. `informational`) are dropped. |
-| `attachment` | Drop from output, but **keep for the walk**: attachments sit inside the `parentUuid` chain. |
+| `attachment` | **Keep for the walk**: attachments sit inside the `parentUuid` chain. `attachment.type` says what it is. `queued_command` is kept (rule 6d). The rest are harness context for the model and are dropped: `total_tokens_reminder`, `batching_reminder_sent`, `environment`, `prompt_snapshot`, `edited_text_file`, `deferred_tools_delta`, `mcp_instructions_delta`, `skill_listing`, `session_context`, `file` (an @-mentioned file's contents), `plan_mode`, `plan_mode_exit`, `read_truncation_notice`, `compact_file_reference`, and more. |
 | `ai-title` | Metadata. `aiTitle` gets rewritten during a session, so **the last one wins**. |
 | `custom-title` | Metadata. `customTitle`, set when the user renames the session. **Wins over `ai-title`**; the last one wins. |
 | `last-prompt` | Metadata. `lastPrompt`, `leafUuid`. |
 | `cost-state` | Metadata. `totalCostUSD`, `modelUsage`, durations, lines added/removed. |
 | `api-request`, `api-request-blob`, `api-request-shape` | Drop without decoding. They have no `uuid`, and they're about 20% of all bytes. |
-| `atis-latch`, `tools-used`, `queue-operation`, `file-history-snapshot`, `file-history-delta`, `mode` | Drop. These are noise. |
+| `atis-latch`, `tools-used`, `queue-operation`, `file-history-snapshot`, `file-history-delta`, `mode`, `fork-context-ref` | Drop. These are noise. |
 
 `compact_boundary` records carry `logicalParentUuid` (confirmed) and `compactMetadata`
 (`trigger`, `preTokens`, `postTokens`, `durationMs`, …). In one observed case the
@@ -141,6 +146,15 @@ Some `user` records aren't typed by the human. Their text starts with a wrapper 
 | `<command-name>`, `<command-message>`, `<command-args>` | A slash command the user ran | `.slashCommand` block. |
 | `<local-command-stdout>` | Output of a local slash command | `output` of the preceding `.slashCommand`. |
 | `<task-notification>` | Async/background task finished, or an event fired (has `origin`) | See parsing rule 6b. |
+| `<fork-boilerplate>` | Rules prepended to a forked agent's directive | Strip. The directive after it stays. |
+| `<ide_opened_file>`, `<ide_selection>` | IDE extension context, as separate text blocks before the prompt | `.context` blocks (rule 6e). Not part of the prompt or the first prompt. |
+
+Tool results carry two more:
+
+| Shape | Meaning | Handling |
+|---|---|---|
+| `<persisted-output>` with "Output too large (57.2KB). Full output saved to: <path>", then "Preview (first 2KB):" and the preview | The output was saved to `<sessionId>/tool-results/` and the model saw only the preview | Rule 5b. |
+| A text item `[Image: source: <path>]` next to an `image` item | The local path where the harness saved the image | Drop. The image itself is inline. |
 
 `<task-notification>` children seen: `task-id`, `summary`, `status`, `tool-use-id`,
 `output-file`, `result`, `usage`, `note`, `event`. When present, `tool-use-id` matches the
@@ -172,6 +186,11 @@ Notifications with `event` and no `tool-use-id` are standalone events.
   results were off the path). Pairing must be by id, not by chain position.
 - **Repeated uuids.** One resumed session rewrote 922 earlier records with the same `uuid`, but
   with a different `cwd` and `slug`. The first occurrence is the original.
+- **Queued messages.** A message the user types while the assistant is working is delivered
+  mid-turn as an `attachment` with `type: queued_command`, never as a `user` record. `prompt` is a
+  string or a content list (text and images), and `commandMode` is `prompt` (with `origin.kind`
+  `human`), or `task-notification` for task notifications that finish mid-turn (155 of 203). It
+  also has its own `timestamp`.
 - **Subagent files** are all `isSidechain: true` and chain to their own root. `meta.json` has
   `agentType`, `description`, `toolUseId`, `model`, `isFork`, and `spawnDepth`. A forked agent's
   transcript can contain the call that launched it.
@@ -199,6 +218,11 @@ Notifications with `event` and no `tool-use-id` are standalone events.
    wins) and attach it to its `tool_use`, wherever either sits in the tree. A result on the path
    whose call isn't in the conversation becomes a standalone `.toolResult`. A call with no result
    anywhere (interrupted or still pending) has none.
+   - **5b. Saved output.** A result that is wholly one `<persisted-output>` span is read back from
+     `<sessionId>/tool-results/<file name>`, as plain text or, for `.json`, as a list of content
+     items. Only the last path component of the saved path is used, so a path in the transcript
+     can't point outside that folder. If the file is gone, the preview stands in. Either way
+     `savedOutput` records the size and whether the content is complete.
 6. **Subagents.** Find the agent id from the result's `toolUseResult.agentId`, or else from a
    `meta.json` whose `toolUseId` is this call. If `subagents/agent-<id>.jsonl` exists, parse it
    with the same pipeline, taking every record as the agent's thread. Attach it with `meta.json`'s
@@ -214,6 +238,14 @@ Notifications with `event` and no `tool-use-id` are standalone events.
    - **6c. Slash commands.** A `<command-name>` message becomes a `.slashCommand` in a user turn.
      A `<local-command-stdout>` right after it becomes its `output`. Stray output becomes a
      `.notice(commandOutput)`.
+   - **6d. Queued messages.** A `queued_command` attachment on the path is handled like a `user`
+     record with its `prompt` as the content, at the attachment's own timestamp. A queued prompt
+     becomes a user turn where it was delivered, between assistant turns. A queued task
+     notification goes through rule 6b.
+   - **6e. IDE context.** `<ide_opened_file>` becomes `.context("Opened in the IDE: <path>")`.
+     `<ide_selection>` becomes `.context("Selected in the IDE: lines 3–4 of <path>", detail:
+     <the lines>)`. Both are matched on the extension's wording, and fall back to "IDE context" or
+     "IDE selection" with the whole text when it changes.
 7. **Notices.** `[Request interrupted by user…]` text becomes `.notice(interrupted)`. An
    `isApiErrorMessage` assistant record becomes `.notice(apiError)`, and a `system` `api_error`
    becomes `.notice(apiRetry)`. Notices go in `.system` turns.
@@ -224,9 +256,12 @@ Notifications with `event` and no `tool-use-id` are standalone events.
 9. **Robustness.** A malformed line is skipped. A missing parent or a cycle ends the walk at that
    point. Unknown record types, block types, and fields are ignored.
 
-**Measured** on 164 real sessions: all 164 parse in 2.6 s total, and the slowest (11 MB) takes
-0.13 s. Of 13,522 tool calls, 44 have no result and none are orphaned. 78 notifications fold into
-calls, and 102 are standalone events. All 31 subagent files attach.
+**Measured** on 166 real sessions (406 MB, debug build): all parse in 3.6 s total, and the slowest
+(11 MB) takes 0.19 s. Of 13,689 tool calls, 44 have no result and none are orphaned. 195
+notifications fold into calls. The other 140 are standalone events with no `tool-use-id`, so every
+notification that names a call is matched. All 31 subagent files attach. 137 saved outputs are
+restored, and 16 fall back to the preview. No user text is left starting with a tag. (Before
+Phase 5, the 46 queued prompts and 155 queued notifications were dropped.)
 
 ### Cheap session indexing (for the list and search)
 
@@ -245,7 +280,7 @@ three cheap passes to build a `SessionSummary`:
   `updatedAt`.
 - **First prompt.** This is the first `user` record that isn't `isMeta`, a sidechain, or a tool
   result, and that still has text after injected spans are stripped (`HarnessMarkup`). If its only
-  content is images, the prompt is `[Image]`. Slash commands and task notifications don't count,
+  content is images, the prompt is `[Image]`. IDE context blocks are stripped too. Slash commands and task notifications don't count,
   but if a session has nothing else, the first slash command (`/name args`) is used. Capped at
   1,000 characters.
 - `fileSize` and `mtime` come from the filesystem. `mtime` is the fallback for missing
@@ -260,7 +295,7 @@ three cheap passes to build a `SessionSummary`:
   `lastActivity`. The display name is the `cwd` from the newest session, read from the cache when
   possible. Folders with no top-level `*.jsonl` are left out. Real data has many that only hold a
   `memory/` directory.
-- **Measured** on 164 real sessions (386 MB): 0.22 s cold and 0.02 s from the disk cache.
+- **Measured** on 166 real sessions (406 MB): 0.28 s cold and 0.02 s from the disk cache.
 
 Search is a case-insensitive, diacritic-insensitive substring match on `title + firstPrompt`,
 filtered in memory as the user types.
@@ -299,6 +334,11 @@ filtered in memory as the user types.
   - **Subagents** are a nested `<details>` ("Subagent: Explore — description · N turns") holding
     the subagent's turns, rendered the same way.
   - A tool result whose call isn't in the conversation gets the same box, labeled "Tool result".
+  - **Saved output** gets a note above the result: it was too large for the transcript and the
+    model saw only a preview, and it's shown in full from the saved copy (or, when the copy is
+    gone, that this is the preview).
+  - **IDE context** is a small muted line in the user message ("↳ Opened in the IDE: …"). A
+    selection is a collapsed `<details>` holding the selected lines.
   - Slash commands render as a monospace `/name args` line, with local output in a collapsed
     `<details>`.
   - Compaction is a dashed divider ("Context compacted automatically") plus a collapsed summary.
@@ -319,6 +359,17 @@ filtered in memory as the user types.
   spaces, collapses whitespace, strips leading dots, and caps the title at 80 characters.
   `ExportFilename.unique` adds ` (2)` and so on, avoiding existing files and names already
   chosen in the same batch, ignoring case.
+
+## Performance
+
+Measured on the real data in Phase 5 (166 sessions, 406 MB, debug build, so release is faster):
+
+| Step | Target | Measured |
+|---|---|---|
+| Index all projects, warm (disk cache) | a few seconds | 0.02 s (0.28 s cold) |
+| Export the largest session end to end: load, parse, render with default options, write | under ~2 s for 15 MB | 0.67 s for 19 MB in, 8 MB out |
+
+`RealDataTests.exportsLargestSession` measures the second row.
 
 ## Images
 
@@ -358,8 +409,8 @@ in the core's `ConversationExporter`, so it's unit-tested.
   `NavigationSplitView`.
   - **Sidebar.** Projects by folder name, then the full display path (truncated in the middle),
     then the session count and last-activity date. Sorted by most recent activity. The first
-    project is selected on launch. While loading it shows a spinner. A missing or unreadable root
-    shows "Can't Read Transcripts" with the reason and a link to Settings.
+    project is selected on launch. While loading it shows a spinner. When the root has a problem or
+    no projects, the sidebar says only "No projects" and the detail column explains (see Errors).
   - **Content.** Sessions for the selected project, newest first: title, a two-line first-prompt
     snippet when the title isn't the prompt itself, updated date, size, and a Subagents badge.
     Multi-select. A toolbar `.searchable` field filters title and first prompt as you type, and
@@ -380,6 +431,22 @@ in the core's `ConversationExporter`, so it's unit-tested.
   progress sheet with Cancel runs during the export. A report sheet at the end lists the count,
   any per-file failures (the batch keeps going), and has Show in Finder. Nothing opens
   automatically.
+- **Errors.** Errors carry a headline (`errorDescription`) and what to do about it
+  (`recoverySuggestion`). The app shows both in a `ContentUnavailableView` in the detail column,
+  because the sidebar is too narrow for one.
+  - Root missing: "There's no folder at ~/.claude/projects." Claude Code creates it after the
+    first session, or the folder moved or is on a disconnected drive. Try Again and Choose Another
+    Folder….
+  - Root is a file, or can't be listed (permissions, or a privacy-protected location): its own
+    headline, with the same buttons.
+  - Root has no sessions: "No Sessions Yet", with Refresh and Choose Another Folder….
+  - A project folder that vanished after listing: "Can't read the project folder …", with Refresh.
+  - Export failures name the cause (`ConversationExporter.Failure`): the session file is gone (it
+    was deleted since the list loaded), no permission to read it, no disk space, no permission to
+    save in the folder, or the folder is no longer available. Anything else falls back to the
+    system message.
+- **About.** The standard About panel, with `ChatExportCore.version`, the build number (bundled
+  app only), and a line on what the app does and that it makes no network requests.
 - **Keyboard.** ⌘E export, ⌘F focuses the search field (`searchFocused`, macOS 15 and later; on
   14 the field still works by clicking), ⌘R refresh (View menu and toolbar).
 - **Source root.** The default is `~/.claude/projects`. Settings (⌘,) can choose another folder
@@ -401,15 +468,18 @@ in the core's `ConversationExporter`, so it's unit-tested.
     `AIChatExport` executable target (the SwiftUI app).
   - Layout: `Sources/ChatExportCore/`, `Sources/AIChatExport/`, `Tests/ChatExportCoreTests/`.
   - `scripts/bundle.sh` runs `swift build -c release` and assembles `build/AI Chat Export.app`
-    (`Contents/MacOS/`, `Info.plist`, and `Resources/AppIcon.icns` once Phase 5 adds an icon),
-    then ad-hoc signs it. The bundle ID is `local.ai-chat-export`. The script fails if any
+    (`Contents/MacOS/`, `Info.plist`, and `Resources/AppIcon.icns`), then ad-hoc signs it. It
+    reads the version from `ChatExportCore.version`, the one place it's set, and uses the commit
+    count as the build number. The bundle ID is `local.ai-chat-export`. The script fails if any
     SwiftPM resource bundles appear, because `Bundle.module` looks for them at the `.app` root,
     where codesign rejects them. Handle that when a target first needs resources.
   - Tests use Swift Testing, because XCTest ships only with Xcode.
   - The app sets `NSApp.setActivationPolicy(.regular)` at launch so that `swift run` gives it a
     Dock icon, a menu bar, and keyboard focus.
-  - The icon is an `.iconset` turned into `.icns` with `iconutil`. There's no asset catalog,
-    because `actool` needs Xcode.
+  - The icon is drawn by `scripts/make-icon.swift` (CoreGraphics), which `bundle.sh` compiles
+    and runs to write an `.iconset`, and `iconutil` packs that into `.icns`. No image file is
+    committed. There's no asset catalog, because `actool` needs Xcode. Under `swift run` the Dock
+    shows the generic icon.
   - Trade-off: no Xcode previews or asset catalogs. If those are ever wanted, add an XcodeGen
     `project.yml` that consumes the same package.
 
@@ -422,7 +492,10 @@ in the core's `ConversationExporter`, so it's unit-tested.
   pairing, rewind branch, compaction (including an unresolvable `logicalParentUuid`), subagent,
   async agent with a matching task-notification, unmatched task event, slash command with local
   stdout, `custom-title` overriding `ai-title`, image, isMeta and system-reminder stripping,
-  malformed line, unknown record type.
+  malformed line, unknown record type. Phase 5 added `queued` (queued prompt and notifications),
+  `persisted` (saved output restored, missing, and a path that tries to leave `tool-results/`,
+  plus an image's path label), and `ide` (IDE context and fork boilerplate). A fixture's session
+  folder (`subagents/`, `tool-results/`) is the folder of the same name beside it.
 - Markdown escaping tests: inline `<script>`, an HTML block, `javascript:` links, and raw HTML
   inside table cells.
 - Fixtures are **hand-written or scrubbed**. Never copy real transcripts into the repo.
@@ -434,8 +507,10 @@ in the core's `ConversationExporter`, so it's unit-tested.
   `data:image/` sources, the CSP, and balanced tags. Because all text is escaped, an unbalanced
   tag would mean an escape was missed. Its failures report booleans and tag names, never document
   text.
-- `RealDataTests` indexes the real `~/.claude/projects` when run with `CHAT_EXPORT_REAL_DATA=1`.
-  It prints counts and timings only, never titles or prompts. It's skipped otherwise.
+- `RealDataTests` indexes, parses, renders, and exports the real `~/.claude/projects` when run
+  with `CHAT_EXPORT_REAL_DATA=1`. It prints counts and timings only, never titles or prompts, and
+  the export goes to a temp file that's deleted. It's skipped otherwise. Among the counts is "user
+  text starting with a tag", a canary for harness markup the parser doesn't know yet.
 - Tests use Swift Testing. `Package.swift` passes the Command Line Tools `TestingMacros` plugin
   folder explicitly, because without it about 3 of 4 test builds fail with "plugin for module
   'TestingMacros' not found".
@@ -471,3 +546,10 @@ in the core's `ConversationExporter`, so it's unit-tested.
 | 2026-11-23 | No `@State`, `@Entry`, or `@Animatable` in the app | They're macros in this SDK, and their plugin ships only with Xcode. |
 | 2026-11-23 | Save and folder panels open as sheets, after the options sheet has closed | Free-floating panels looked foreign, and a panel begun during the sheet's close never appeared. |
 | 2026-11-23 | Explicit `-plugin-path` for Swift Testing macros in the test target | Works around intermittent plugin lookup failures when only Command Line Tools are installed. |
+| 2026-11-23 | Queued messages (`queued_command` attachments) become user turns where they were delivered | 43 real prompts existed only there and were missing from exports, along with 155 task notifications. |
+| 2026-11-23 | Restore saved tool output from `tool-results/`, with a note that the model saw only a preview | The file sits in the session folder like a subagent transcript, so it's part of the session. A 2 KB preview cut mid-line, with a local path, told the reader little. Only the file name is trusted. |
+| 2026-11-23 | `<persisted-output>` and IDE tags count only at the start of the text | The harness always puts them first. Matching anywhere misread 13 real results, Reads of files that mention the tags, as saved output. |
+| 2026-11-23 | IDE context renders as a small context note, not as prompt text and not stripped | A selection can be what "what does this do?" refers to, but it isn't something the user typed. It also mustn't become the session's first prompt. |
+| 2026-11-23 | Root-level errors and the empty state show in the detail column | The sidebar was too narrow for `ContentUnavailableView`, which clipped the message. |
+| 2026-11-23 | The icon is drawn by a script at bundle time | Reviewable source instead of a binary, and no Xcode tools needed. |
+| 2026-11-23 | The version lives only in `ChatExportCore.version`. `bundle.sh` reads it from there. | Two copies kept "in sync" by a comment drift apart. |

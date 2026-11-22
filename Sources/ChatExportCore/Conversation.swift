@@ -66,6 +66,9 @@ public enum Block: Sendable, Equatable {
     /// The context was compacted here. `summary` is the continuation summary the model received.
     case compaction(summary: String?, trigger: String?)
     case notice(NoticeKind, String)
+    /// Context the harness attached to a prompt for the user, such as the file open in their IDE
+    /// or the lines they selected. `detail` is the attached text, if there is any.
+    case context(title: String, detail: String?)
 }
 
 public enum NoticeKind: String, Sendable {
@@ -114,16 +117,34 @@ public struct ToolResult: Sendable, Equatable {
     public var subagent: Subagent?
     /// Results of async or background work, folded in from task notifications (rule 6b).
     public var completions: [TaskCompletion]
+    /// Set when the output was too large for the transcript and was saved to a separate file.
+    public var savedOutput: SavedOutput?
 
     public init(
         toolUseID: String, content: [Block], isError: Bool = false, subagent: Subagent? = nil,
-        completions: [TaskCompletion] = []
+        completions: [TaskCompletion] = [], savedOutput: SavedOutput? = nil
     ) {
         self.toolUseID = toolUseID
         self.content = content
         self.isError = isError
         self.subagent = subagent
         self.completions = completions
+        self.savedOutput = savedOutput
+    }
+}
+
+/// Tool output that the harness saved outside the transcript because it was too large. The model
+/// saw only a preview.
+public struct SavedOutput: Sendable, Equatable {
+    /// The full size as the harness wrote it, e.g. "57.2KB".
+    public var size: String?
+    /// True when `content` is the full output, read back from the saved file. False when the file
+    /// is gone and `content` is only the preview.
+    public var isComplete: Bool
+
+    public init(size: String?, isComplete: Bool) {
+        self.size = size
+        self.isComplete = isComplete
     }
 }
 

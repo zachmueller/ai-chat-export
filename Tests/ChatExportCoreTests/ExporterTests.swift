@@ -53,8 +53,24 @@ import Testing
             Issue.record("expected the deleted session to fail")
             return
         }
-        #expect(!failure.message.isEmpty)
+        #expect(failure.message.hasPrefix("The session file is gone."))
         #expect(progress.values == [(1, 3), (2, 3), (3, 3)].map { "\($0)/\($1)" })
+    }
+
+    @Test func writeFailuresNameTheProblem() throws {
+        let session = try #require(sessions.first { $0.id == "a1-multiple-titles" })
+        let missingFolder = output.appendingPathComponent("gone/x.html")
+        #expect(throws: ConversationExporter.Failure(
+            message: "The folder \(output.appendingPathComponent("gone").displayPath) is no longer available.")
+        ) { try exporter.export(session, to: missingFolder) }
+
+        let locked = output.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+        #expect(throws: ConversationExporter.Failure(
+            message: "You don’t have permission to save files in \(locked.displayPath).")
+        ) { try exporter.export(session, to: locked.appendingPathComponent("x.html")) }
     }
 }
 

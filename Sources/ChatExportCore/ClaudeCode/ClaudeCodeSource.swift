@@ -22,9 +22,10 @@ public final class ClaudeCodeSource: TranscriptSource {
 
     public func listProjects() throws -> [ProjectRef] {
         var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory),
-              isDirectory.boolValue
-        else { throw TranscriptSourceError.rootNotFound(root) }
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) else {
+            throw TranscriptSourceError.rootNotFound(root)
+        }
+        guard isDirectory.boolValue else { throw TranscriptSourceError.rootNotFolder(root) }
 
         let folders: [URL]
         do {
@@ -52,7 +53,12 @@ public final class ClaudeCodeSource: TranscriptSource {
     }
 
     public func listSessions(in project: ProjectRef) throws -> [SessionSummary] {
-        let files = try sessionFiles(in: project.url)
+        let files: [SessionIndexer.FileInfo]
+        do {
+            files = try sessionFiles(in: project.url)
+        } catch {
+            throw TranscriptSourceError.projectNotReadable(project.url)
+        }
         let results = IndexedResults<SessionSummary>(count: files.count)
         DispatchQueue.concurrentPerform(iterations: files.count) { index in
             let file = files[index]
@@ -78,11 +84,10 @@ public final class ClaudeCodeSource: TranscriptSource {
     }
 
     public func loadConversation(_ session: SessionSummary) throws -> Conversation {
-        let subagents = session.fileURL.deletingLastPathComponent()
+        let folder = session.fileURL.deletingLastPathComponent()
             .appendingPathComponent(session.id, isDirectory: true)
-            .appendingPathComponent("subagents", isDirectory: true)
         let parser = TranscriptParser(
-            subagentDirectory: FileManager.default.fileExists(atPath: subagents.path) ? subagents : nil)
+            sessionDirectory: FileManager.default.fileExists(atPath: folder.path) ? folder : nil)
         return try parser.parse(fileURL: session.fileURL, id: session.id)
     }
 

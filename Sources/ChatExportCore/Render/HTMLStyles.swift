@@ -111,6 +111,8 @@ enum HTMLStyles {
         .tool-summary { font-family: var(--font-mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
         .tool-label { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
         .tool-note, .truncated-note { font-size: 0.82em; color: var(--text-muted); font-style: italic; }
+        .context-note { font-size: 0.82em; color: var(--text-muted); margin: 4px 0; }
+        div.context-note::before { content: "↳ "; }
         .truncated-note { margin-top: 4px !important; }
         .status-badge { font-size: 0.85em; padding: 0 8px; border-radius: 10px; font-weight: 500; flex: none; margin-left: auto; }
         .status-success { background: #dafbe1; color: #1a7f37; }

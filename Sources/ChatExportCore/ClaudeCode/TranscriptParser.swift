@@ -6,8 +6,9 @@ struct TranscriptParser {
     /// Subagents can launch subagents. This bounds the nesting.
     static let maxSubagentDepth = 3
 
-    /// `<sessionId>/subagents/`, if the session has one.
-    let subagentDirectory: URL?
+    /// The `<sessionId>/` folder beside the session file, holding `subagents/` and
+    /// `tool-results/`. Nil when the session has none.
+    let sessionDirectory: URL?
     var depth = 0
     /// Agents being parsed above this one. A forked agent's transcript can contain the call that
     /// launched it, and attaching it again would nest it inside itself.
@@ -24,6 +25,18 @@ struct TranscriptParser {
         var builder = TurnBuilder(file: RecordFile(bytes, thread: thread), parser: self)
         builder.build()
         return builder.conversation(id: id)
+    }
+
+    var subagentDirectory: URL? { sessionDirectory?.appendingPathComponent("subagents", isDirectory: true) }
+
+    /// A file the harness saved in `tool-results/`. Only the last path component of `path` is
+    /// used, so a path in the transcript can't point anywhere else.
+    func toolResultsFile(named path: String) -> URL? {
+        let name = (path as NSString).lastPathComponent
+        guard let sessionDirectory, !name.isEmpty, name != ".", name != ".." else { return nil }
+        let url = sessionDirectory.appendingPathComponent("tool-results", isDirectory: true)
+            .appendingPathComponent(name, isDirectory: false)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 }
 
@@ -165,7 +178,8 @@ private struct TurnBuilder {
             case "assistant": addAssistant(record)
             case "user": addUser(record)
             case "system": addSystem(record)
-            default: break  // attachment, unknown types
+            case "attachment": addAttachment(record)
+            default: break  // unknown types
             }
         }
     }
@@ -247,18 +261,41 @@ private struct TurnBuilder {
 
         if record["isCompactSummary"] as? Bool == true {
             let summary = contentBlocks(of: record).compactMap { $0["text"] as? String }
-                .map(HarnessMarkup.stripInjectedSpans).joined(separator: "\n\n")
+                .map { HarnessMarkup.stripInjectedSpans($0) }.joined(separator: "\n\n")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             setCompactionSummary(summary, id: id, timestamp: timestamp)
             return
         }
 
+        addUserContent(contentBlocks(of: record), record: record, id: id, timestamp: timestamp)
+    }
+
+    /// A message the user sent while the assistant was working is queued and delivered inside the
+    /// turn as a `queued_command` attachment, never as a `user` record. Task notifications that
+    /// finish mid-turn arrive the same way.
+    private mutating func addAttachment(_ record: [String: Any]) {
+        guard let attachment = record["attachment"] as? [String: Any],
+              attachment["type"] as? String == "queued_command"
+        else { return }  // Other attachments are harness context for the model.
+        let blocks: [[String: Any]] = if let text = attachment["prompt"] as? String {
+            [["type": "text", "text": text]]
+        } else {
+            attachment["prompt"] as? [[String: Any]] ?? []
+        }
+        let id = record["uuid"] as? String ?? UUID().uuidString
+        let timestamp = Timestamp.parse(attachment["timestamp"]) ?? Timestamp.parse(record["timestamp"])
+        addUserContent(blocks, record: record, id: id, timestamp: timestamp)
+    }
+
+    private mutating func addUserContent(_ content: [[String: Any]], record: [String: Any], id: String, timestamp: Date?) {
         var userBlocks: [Block] = []
         var notices: [Block] = []
-        for block in contentBlocks(of: record) {
+        for block in content {
             switch block["type"] as? String {
             case "text":
-                addUserText(block["text"] as? String ?? "", timestamp: timestamp, to: &userBlocks, notices: &notices)
+                let text = block["text"] as? String ?? ""
+                userBlocks += HarnessMarkup.splitIDEContext(HarnessMarkup.stripInjectedSpans(text)).contexts
+                addUserText(text, timestamp: timestamp, to: &userBlocks, notices: &notices)
             case "image":
                 userBlocks.append(imageBlock(block))
             case "tool_result":
@@ -369,25 +406,55 @@ private struct TurnBuilder {
 
     private func makeToolResult(_ block: [String: Any], record: [String: Any]) -> ToolResult {
         let toolUseID = block["tool_use_id"] as? String ?? ""
-        var content: [Block] = []
-        if let text = block["content"] as? String {
-            content = textBlock(HarnessMarkup.stripInjectedSpans(text)).map { [$0] } ?? []
-        } else if let items = block["content"] as? [[String: Any]] {
-            for item in items {
-                switch item["type"] as? String {
-                case "text":
-                    if let text = textBlock(HarnessMarkup.stripInjectedSpans(item["text"] as? String ?? "")) {
-                        content.append(text)
-                    }
-                case "image": content.append(imageBlock(item))
-                case "tool_reference": content.append(.text("Loaded tool: \(item["tool_name"] as? String ?? "unknown")"))
-                default: break
-                }
-            }
-        }
+        var savedOutput: SavedOutput?
+        let content = toolResultContent(block["content"], savedOutput: &savedOutput)
         return ToolResult(
             toolUseID: toolUseID, content: content, isError: block["is_error"] as? Bool ?? false,
-            subagent: subagent(toolUseResult: record["toolUseResult"], toolUseID: toolUseID))
+            subagent: subagent(toolUseResult: record["toolUseResult"], toolUseID: toolUseID),
+            savedOutput: savedOutput)
+    }
+
+    /// `tool_result.content`: a string, or a list of `text`, `image`, and `tool_reference` items.
+    private func toolResultContent(_ value: Any?, savedOutput: inout SavedOutput?) -> [Block] {
+        if let text = value as? String { return toolResultText(text, savedOutput: &savedOutput) }
+        var content: [Block] = []
+        for item in value as? [[String: Any]] ?? [] {
+            switch item["type"] as? String {
+            case "text": content += toolResultText(item["text"] as? String ?? "", savedOutput: &savedOutput)
+            case "image": content.append(imageBlock(item))
+            case "tool_reference": content.append(.text("Loaded tool: \(item["tool_name"] as? String ?? "unknown")"))
+            default: break
+            }
+        }
+        return content
+    }
+
+    private func toolResultText(_ raw: String, savedOutput: inout SavedOutput?) -> [Block] {
+        let text = HarnessMarkup.stripInjectedSpans(raw)
+        if let persisted = PersistedOutput(parsing: text) { return restore(persisted, savedOutput: &savedOutput) }
+        // The harness labels images it saved with their local path, which the export doesn't need.
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("[Image: source: "), trimmed.hasSuffix("]"), !trimmed.contains("\n") { return [] }
+        return textBlock(text).map { [$0] } ?? []
+    }
+
+    /// Output too large for the transcript was saved to `tool-results/`, leaving a preview. The
+    /// saved file is read back when it still exists: plain text, or a JSON list of content items.
+    private func restore(_ persisted: PersistedOutput, savedOutput: inout SavedOutput?) -> [Block] {
+        if let url = persisted.path.flatMap(parser.toolResultsFile(named:)),
+           let data = try? Data(contentsOf: url, options: .alwaysMapped) {
+            let content: [Block]
+            if url.pathExtension == "json", let json = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) {
+                var nested: SavedOutput?  // A saved file never points at another one.
+                content = toolResultContent(json, savedOutput: &nested)
+            } else {
+                content = textBlock(String(decoding: data, as: UTF8.self)).map { [$0] } ?? []
+            }
+            savedOutput = SavedOutput(size: persisted.size, isComplete: true)
+            return content
+        }
+        savedOutput = SavedOutput(size: persisted.size, isComplete: false)
+        return textBlock(persisted.preview).map { [$0] } ?? []
     }
 
     /// Rule 6: the subagent transcript a tool call launched, parsed with the same pipeline.
@@ -402,7 +469,7 @@ private struct TurnBuilder {
         let meta = (try? Data(contentsOf: directory.appendingPathComponent("agent-\(agentID).meta.json")))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let child = TranscriptParser(
-            subagentDirectory: directory, depth: parser.depth + 1,
+            sessionDirectory: parser.sessionDirectory, depth: parser.depth + 1,
             ancestorAgentIDs: parser.ancestorAgentIDs.union([agentID]))
         do {
             var conversation = try child.parse(fileURL: fileURL, id: agentID, thread: .any)
@@ -444,6 +511,32 @@ private struct TurnBuilder {
 
     private func textBlock(_ text: String) -> Block? {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : .text(text)
+    }
+}
+
+/// A `<persisted-output>` tool result: "Output too large (57.2KB). Full output saved to: <path>",
+/// a blank line, "Preview (first 2KB):", and the preview.
+struct PersistedOutput: Equatable {
+    var size: String?
+    var path: String?
+    var preview: String
+
+    init?(parsing text: String) {
+        // The harness wraps the whole result. A result that only mentions the tag (say, a Read of a
+        // file containing it) is left alone.
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("<persisted-output>"), trimmed.hasSuffix("</persisted-output>"),
+              let inner = HarnessMarkup.innerText(of: "persisted-output", in: trimmed)
+        else { return nil }
+        if let match = inner.firstMatch(of: /^Output too large \(([^)\n]+)\)\. Full output saved to: (.+)$/.anchorsMatchLineEndings()) {
+            size = String(match.1)
+            path = String(match.2).trimmingCharacters(in: .whitespaces)
+        }
+        if let header = inner.firstMatch(of: /^Preview \([^)\n]*\):\n/.anchorsMatchLineEndings()) {
+            preview = String(inner[header.range.upperBound...])
+        } else {
+            preview = inner
+        }
     }
 }
 

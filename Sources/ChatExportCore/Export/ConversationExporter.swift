@@ -11,8 +11,40 @@ public struct ConversationExporter: Sendable {
     }
 
     /// A failure to export one session, with a message for the user.
-    public struct Failure: Error, Sendable, Equatable {
+    public struct Failure: Error, Sendable, Equatable, LocalizedError {
         public let message: String
+
+        public init(message: String) { self.message = message }
+
+        public var errorDescription: String? { message }
+
+        /// Reading the session failed.
+        static func reading(_ error: Error) -> Failure {
+            switch (error as? CocoaError)?.code {
+            case .fileReadNoSuchFile?, .fileNoSuchFile?:
+                Failure(message: "The session file is gone. It may have been deleted since the list was loaded. Refresh and try again.")
+            case .fileReadNoPermission?:
+                Failure(message: "You don’t have permission to read the session file.")
+            default:
+                Failure(message: "The session file couldn’t be read. \(error.localizedDescription)")
+            }
+        }
+
+        /// Writing the HTML file failed.
+        static func writing(_ error: Error, to url: URL) -> Failure {
+            let name = url.lastPathComponent
+            let folder = url.deletingLastPathComponent().displayPath
+            return switch (error as? CocoaError)?.code {
+            case .fileWriteOutOfSpace?:
+                Failure(message: "There isn’t enough disk space to save “\(name)”.")
+            case .fileWriteNoPermission?, .fileWriteVolumeReadOnly?:
+                Failure(message: "You don’t have permission to save files in \(folder).")
+            case .fileNoSuchFile?, .fileWriteInvalidFileName?:
+                Failure(message: "The folder \(folder) is no longer available.")
+            default:
+                Failure(message: "“\(name)” couldn’t be saved. \(error.localizedDescription)")
+            }
+        }
     }
 
     public struct BatchItem: Sendable {
@@ -26,9 +58,19 @@ public struct ConversationExporter: Sendable {
     }
 
     /// Exports one session to `url`, replacing any file there (the save panel already asked).
-    public func export(_ session: SessionSummary, to url: URL) throws {
-        let html = renderer.render(try source.loadConversation(session))
-        try Data(html.utf8).write(to: url, options: .atomic)
+    /// Throws a `Failure` with a message for the user.
+    public func export(_ session: SessionSummary, to url: URL) throws(Failure) {
+        let conversation: Conversation
+        do {
+            conversation = try source.loadConversation(session)
+        } catch {
+            throw .reading(error)
+        }
+        do {
+            try Data(renderer.render(conversation).utf8).write(to: url, options: .atomic)
+        } catch {
+            throw .writing(error, to: url)
+        }
     }
 
     /// Like `export(_:to:)`, but records the outcome instead of throwing.
@@ -37,7 +79,7 @@ public struct ConversationExporter: Sendable {
             try export(session, to: url)
             return BatchItem(session: session, outcome: .success(url))
         } catch {
-            return BatchItem(session: session, outcome: .failure(Failure(message: error.localizedDescription)))
+            return BatchItem(session: session, outcome: .failure(error))
         }
     }
 

@@ -78,23 +78,21 @@ import Testing
     static let renderer = HTMLRenderer(
         timeZone: TimeZone(identifier: "UTC")!, locale: Locale(identifier: "en_US_POSIX"))
 
-    func parse(_ name: String, subagents: Bool = false) throws -> Conversation {
-        let directory = TranscriptParserTests.directory
-        return try TranscriptParser(
-            subagentDirectory: subagents ? directory.appendingPathComponent("subagent/subagents") : nil
-        ).parse(fileURL: directory.appendingPathComponent("\(name).jsonl"), id: name)
+    func parse(_ name: String, sessionFolder: Bool = false) throws -> Conversation {
+        try TranscriptParserTests.parser(name, sessionFolder: sessionFolder)
+            .parse(fileURL: TranscriptParserTests.directory.appendingPathComponent("\(name).jsonl"), id: name)
     }
 
-    static let goldenFixtures: [(name: String, subagents: Bool)] = [
+    static let goldenFixtures: [(name: String, sessionFolder: Bool)] = [
         ("basic", false), ("regroup", false), ("tools", false), ("subagent", true),
-        ("compaction", false), ("slash", false),
+        ("compaction", false), ("slash", false), ("queued", false), ("persisted", true), ("ide", false),
     ]
 
     /// Golden snapshots in `Expected/`. Regenerate with `CHAT_EXPORT_UPDATE_GOLDEN=1 swift test`.
     @Test(arguments: goldenFixtures.map(\.name))
     func matchesGolden(_ name: String) throws {
-        let subagents = Self.goldenFixtures.first { $0.name == name }?.subagents ?? false
-        let html = Self.renderer.render(try parse(name, subagents: subagents))
+        let sessionFolder = Self.goldenFixtures.first { $0.name == name }?.sessionFolder ?? false
+        let html = Self.renderer.render(try parse(name, sessionFolder: sessionFolder))
         try assertSelfContained(html)
 
         let expectedURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -138,7 +136,7 @@ import Testing
     }
 
     @Test func optionsControlThinkingSubagentsAndNotices() throws {
-        let subagentConversation = try parse("subagent", subagents: true)
+        let subagentConversation = try parse("subagent", sessionFolder: true)
         let noise = try parse("noise")
         let thinking = Conversation(id: "t", title: "t", turns: [
             Turn(id: "1", role: .assistant, blocks: [.thinking("", durationMs: 4200), .thinking("Visible plan", durationMs: 800), .text("Answer")]),

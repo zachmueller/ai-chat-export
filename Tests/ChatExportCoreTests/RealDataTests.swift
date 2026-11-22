@@ -69,6 +69,24 @@ struct RealDataTests {
         print("  parse + render total \(total), slowest \(slowest) for \(slowestInput / 1_000_000) MB")
     }
 
+    /// Exports the largest session end to end (load, parse, render with default options, write)
+    /// into a temp file, which is then deleted.
+    @Test func exportsLargestSession() throws {
+        let source = ClaudeCodeSource(cache: .inMemory())
+        let sessions = try source.listProjects().flatMap { try source.listSessions(in: $0) }
+        let largest = try #require(sessions.max { $0.fileSize < $1.fileSize })
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ai-chat-export-real-\(UUID().uuidString).html")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let exporter = ConversationExporter(source: source, renderer: HTMLRenderer())
+        let clock = ContinuousClock()
+        let start = clock.now
+        try exporter.export(largest, to: url)
+        let elapsed = clock.now - start
+        let written = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0
+        print("exported largest session: \(largest.fileSize / 1_000_000) MB in → \(written / 1_000_000) MB out in \(elapsed)")
+    }
+
     struct ParseStats {
         var sessions = 0, emptySessions = 0, turns = 0
         var toolUses = 0, toolUsesWithoutResult = 0, orphanResults = 0
@@ -76,6 +94,7 @@ struct RealDataTests {
         var compactions = 0, compactionsWithoutSummary = 0
         var slashCommands = 0, slashWithOutput = 0, commandOutputNotices = 0
         var interrupted = 0, apiErrors = 0, apiRetries = 0, thinking = 0, emptyThinking = 0, images = 0
+        var contexts = 0, savedRestored = 0, savedPreviewOnly = 0, taggedPrompts = 0
         var total: Duration = .zero
         var slowest: Duration = .zero
         var slowestBytes: Int64 = 0
@@ -90,7 +109,16 @@ struct RealDataTests {
 
         private mutating func count(_ conversation: Conversation) {
             turns += conversation.turns.count
-            for block in conversation.turns.flatMap(\.blocks) { count(block) }
+            for turn in conversation.turns {
+                for block in turn.blocks {
+                    count(block)
+                    // A prompt that still starts with a tag is probably harness markup we don't know.
+                    if turn.role == .user, case .text(let text) = block,
+                       text.trimmingCharacters(in: .whitespacesAndNewlines).firstMatch(of: /^<[a-z][a-z0-9_-]*>/) != nil {
+                        taggedPrompts += 1
+                    }
+                }
+            }
         }
 
         private mutating func count(_ block: Block) {
@@ -119,12 +147,14 @@ struct RealDataTests {
                 case .taskEvent: taskEvents += 1
                 case .commandOutput: commandOutputNotices += 1
                 }
+            case .context: contexts += 1
             case .text: break
             }
         }
 
         private mutating func count(_ result: ToolResult) {
             completions += result.completions.count
+            if let saved = result.savedOutput { if saved.isComplete { savedRestored += 1 } else { savedPreviewOnly += 1 } }
             for block in result.content { count(block) }
             if let subagent = result.subagent {
                 subagents += 1
@@ -139,6 +169,8 @@ struct RealDataTests {
                 "  subagents \(subagents), completions folded \(completions), unmatched task events \(taskEvents)",
                 "  compactions \(compactions) (no summary \(compactionsWithoutSummary)), slash \(slashCommands) (with output \(slashWithOutput)), stray command output \(commandOutputNotices)",
                 "  thinking \(thinking) (empty \(emptyThinking)), images \(images), interrupted \(interrupted), api errors \(apiErrors), retries \(apiRetries)",
+                "  IDE context \(contexts), saved outputs restored \(savedRestored), preview only \(savedPreviewOnly)",
+                "  user text starting with a tag (possible unknown markup): \(taggedPrompts)",
                 "  total \(total), slowest \(slowest) for \(slowestBytes / 1_000_000) MB",
             ]
         }

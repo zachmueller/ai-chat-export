@@ -168,6 +168,11 @@ private struct Builder {
             var html = "<div class=\"slash-command\"><code>\(HTML.escape(command))</code></div>\n"
             if let output { html += details("Output", body: preformatted(output, class: "tool-output"), class: "command-output") }
             return html
+        case .context(let title, let detail):
+            guard let detail, !detail.isEmpty else {
+                return "<div class=\"context-note\">\(HTML.escape(title))</div>\n"
+            }
+            return details(HTML.escape(title), body: preformatted(detail, class: "tool-output"), class: "context-note")
         case .compaction, .notice:
             return systemBlock(block)
         }
@@ -230,6 +235,7 @@ private struct Builder {
 
     private func resultBody(_ result: ToolResult) -> String {
         var html = ""
+        if let saved = result.savedOutput { html += "<div class=\"tool-note\">\(savedOutputNote(saved))</div>\n" }
         if !result.content.isEmpty {
             html += label(result.isError ? "Error" : "Result")
             for block in result.content {
@@ -243,6 +249,13 @@ private struct Builder {
         for completion in result.completions { html += completionHTML(completion) }
         if options.includeSubagents, let subagent = result.subagent { html += subagentHTML(subagent) }
         return html
+    }
+
+    private func savedOutputNote(_ saved: SavedOutput) -> String {
+        let size = saved.size.map { " (\(HTML.escape($0)))" } ?? ""
+        return saved.isComplete
+            ? "The output\(size) was too large for the transcript, so the model saw only a preview. It’s shown in full from the saved copy."
+            : "The output\(size) was too large for the transcript, and the saved copy is gone. This is the preview the model saw."
     }
 
     private func completionHTML(_ completion: TaskCompletion) -> String {

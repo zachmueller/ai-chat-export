@@ -1,4 +1,5 @@
 import AppKit
+import ChatExportCore
 import SwiftUI
 
 @main
@@ -26,6 +27,9 @@ struct AppCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About AI Chat Export") { AboutPanel.show() }
+        }
         CommandGroup(replacing: .importExport) {
             Button("Export…") { model.beginExport() }
                 .keyboardShortcut("e")
@@ -40,6 +44,32 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r")
             Divider()
         }
+    }
+}
+
+/// The standard About panel, with the version from the core so it's right under `swift run` too,
+/// where there's no Info.plist.
+@MainActor
+enum AboutPanel {
+    static func show() {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let credits = NSAttributedString(
+            string: "Exports Claude Code transcripts as self-contained HTML files.\nIt makes no network requests, so your transcripts stay on this Mac.",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: paragraph,
+            ])
+        // The build number is only known in the bundled app. An empty string hides the "(build)".
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationName: "AI Chat Export",
+            .applicationVersion: ChatExportCore.version,
+            .version: build,
+            .credits: credits,
+        ])
+        NSApp.activate()
     }
 }
 

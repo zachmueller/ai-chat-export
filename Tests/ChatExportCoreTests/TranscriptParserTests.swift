@@ -8,11 +8,15 @@ import Testing
     static let directory = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!
         .appendingPathComponent("claude-code/parse", isDirectory: true)
 
-    func parse(_ name: String, subagents: Bool = false) throws -> Conversation {
-        let subagentDirectory = subagents
-            ? Self.directory.appendingPathComponent("subagent/subagents", isDirectory: true) : nil
-        return try TranscriptParser(subagentDirectory: subagentDirectory)
+    /// Parses `<name>.jsonl`. With `sessionFolder`, `<name>/` is its session folder (subagents and
+    /// saved tool results).
+    func parse(_ name: String, sessionFolder: Bool = false) throws -> Conversation {
+        try TranscriptParserTests.parser(name, sessionFolder: sessionFolder)
             .parse(fileURL: Self.directory.appendingPathComponent("\(name).jsonl"), id: name)
+    }
+
+    static func parser(_ name: String, sessionFolder: Bool) -> TranscriptParser {
+        TranscriptParser(sessionDirectory: sessionFolder ? directory.appendingPathComponent(name, isDirectory: true) : nil)
     }
 
     @Test func basicTurnsAndMetadata() throws {
@@ -91,7 +95,7 @@ import Testing
     }
 
     @Test func attachesSubagentsAndFoldsTaskNotifications() throws {
-        let c = try parse("subagent", subagents: true)
+        let c = try parse("subagent", sessionFolder: true)
         #expect(c.turns.map(describe) == [
             "user: text(Research this)",
             "assistant: tool(Agent T1 → text(Async agent launched successfully.) [subagent ag1 Explore: 3 turns] [completed: Found 3 files.])",
@@ -121,7 +125,7 @@ import Testing
     }
 
     @Test func forkedAgentIsNotNestedInsideItself() throws {
-        let c = try parse("fork", subagents: true)
+        let c = try parse("fork", sessionFolder: true)
         #expect(c.turns.map(describe) == [
             "user: text(Fork it)",
             "assistant: tool(Agent T3 → text(Forked agent started) [subagent ag3 fork: 4 turns])",
@@ -176,7 +180,7 @@ import Testing
     }
 
     @Test func emptyFileGivesEmptyConversation() {
-        let c = Data().withUnsafeBytes { TranscriptParser(subagentDirectory: nil).parse($0, id: "empty") }
+        let c = Data().withUnsafeBytes { TranscriptParser(sessionDirectory: nil).parse($0, id: "empty") }
         #expect(c.turns.isEmpty)
         #expect(c.title == "Untitled session")
     }
@@ -190,6 +194,55 @@ import Testing
         #expect(c.title == "Refactor transcript parser")
         #expect(c.turns.map(describe) == ["user: text(Refactor the parser)", "assistant: text(Sure.)"])
     }
+
+    // MARK: Found in real data (Phase 5)
+
+    @Test func queuedMessagesBecomeUserTurnsAndQueuedNotificationsFold() throws {
+        let c = try parse("queued")
+        #expect(c.turns.map(describe) == [
+            "user: text(Refactor the parser)",
+            "assistant: tool(Agent Q1 → text(Async agent launched successfully.) [completed: Found 2 parsers.])",
+            "assistant: tool(Bash Q2 → text(Build complete))",
+            "user: text(Also update the README)",
+            "system: notice(taskEvent: Background command \"Watch\" completed)",
+            "assistant: text(Done, and the README is updated.)",
+        ])
+        // The queued message keeps the time it was typed, from the attachment.
+        #expect(c.turns[3].timestamp == date("2026-11-15T10:00:06Z").addingTimeInterval(0.5))
+    }
+
+    @Test func persistedOutputIsRestoredFromTheSessionFolder() throws {
+        let c = try parse("persisted", sessionFolder: true)
+        #expect(c.turns.map(describe) == [
+            "user: text(Dump the logs)",
+            "assistant: tool(Bash P1 → text(line 1\nline 2\nline 3\nfull log end\n) [saved 31.4KB complete])",
+            "assistant: tool(mcp__srv__get P2 → text({\"uid\":\"A\",\"kind\":\"tool\"}), text(second item) [saved 57.2KB complete])",
+            "assistant: tool(Bash P3 → text(partial\nout) [saved 12KB preview])",
+            // Only the file name counts, so a path in the transcript can't leave tool-results/.
+            "assistant: tool(Bash P4 → text(escape preview) [saved 9KB preview])",
+            // The harness's "[Image: source: <path>]" label is dropped.
+            "assistant: tool(mcp__viewer__render P5 → image(image/png, 8 bytes), text(Rendered the front view))",
+            "assistant: text(Logs dumped.)",
+        ])
+    }
+
+    @Test func persistedOutputFallsBackToThePreview() throws {
+        let c = try parse("persisted")
+        #expect(describe(c.turns[1]) == "assistant: tool(Bash P1 → text(line 1\nline 2) [saved 31.4KB preview])")
+    }
+
+    @Test func ideContextAndForkBoilerplate() throws {
+        let c = try parse("ide")
+        #expect(c.turns.map(describe) == [
+            "user: context(Opened in the IDE: /tmp/demo/Sources/App.swift) | context(Selected in the IDE: lines 3–4 of /tmp/demo/Sources/App.swift: let a = 1\nlet b = \"<b>2</b>\") | text(What does this do?)",
+            "assistant: text(It declares two constants.)",
+            "user: context(IDE selection: Unrecognized wording) | text(Explain)",
+            "assistant: text(Explained.)",
+            "user: text(Directive: summarize the module)",
+            "assistant: text(Summary.)",
+        ])
+        #expect(c.title == "What does this do?")
+    }
 }
 
 @Suite struct ModelHelperTests {
@@ -201,6 +254,28 @@ import Testing
         ]))
         #expect(JSONValue(["count": 1, "flag": false] as [String: Any]).prettyPrinted
             == "{\n  \"count\" : 1,\n  \"flag\" : false\n}")
+    }
+
+    @Test func persistedOutputOnlyWhenItWrapsTheWholeResult() {
+        let wrapped = "<persisted-output>\nOutput too large (3KB). Full output saved to: /x/tool-results/a.txt\n\nPreview (first 2KB):\nabc\n</persisted-output>"
+        let parsed = PersistedOutput(parsing: wrapped)
+        #expect(parsed?.size == "3KB")
+        #expect(parsed?.path == "/x/tool-results/a.txt")
+        #expect(parsed?.preview == "abc")
+        // Output that merely mentions the tag, like a Read of this repo's fixtures, is untouched.
+        #expect(PersistedOutput(parsing: "let s = \"\(wrapped)\"") == nil)
+        #expect(PersistedOutput(parsing: "1\t" + wrapped) == nil)
+    }
+
+    @Test func ideContextOnlyAtTheStart() {
+        let span = "<ide_opened_file>The user opened the file /a.swift in the IDE. This may or may not be related to the current task.</ide_opened_file>"
+        let leading = HarnessMarkup.splitIDEContext("\n" + span + "\nFix it")
+        #expect(leading.contexts == [.context(title: "Opened in the IDE: /a.swift", detail: nil)])
+        #expect(leading.rest == "\nFix it")
+        // A prompt that quotes the tag further in keeps it as text.
+        let quoted = "Why does " + span + " show up?"
+        #expect(HarnessMarkup.splitIDEContext(quoted).contexts.isEmpty)
+        #expect(HarnessMarkup.classify(quoted) == .prompt(quoted))
     }
 
     @Test func parsesTaskNotificationTags() {
@@ -230,11 +305,13 @@ func describe(_ block: Block) -> String {
     case .slashCommand(let name, let args, let output): "slash(\(name) \(args) → \(output ?? "nil"))"
     case .compaction(let summary, let trigger): "compaction(\(trigger ?? "nil"): \(summary ?? "nil"))"
     case .notice(let kind, let text): "notice(\(kind.rawValue): \(text))"
+    case .context(let title, let detail): "context(\(title)\(detail.map { ": \($0)" } ?? ""))"
     }
 }
 
 func describe(_ result: ToolResult) -> String {
     var parts = [(result.isError ? "error " : "") + result.content.map(describe).joined(separator: ", ")]
+    if let saved = result.savedOutput { parts.append("[saved \(saved.size ?? "?") \(saved.isComplete ? "complete" : "preview")]") }
     if let subagent = result.subagent {
         parts.append("[subagent \(subagent.agentID) \(subagent.agentType ?? "?"): \(subagent.conversation.turns.count) turns]")
     }

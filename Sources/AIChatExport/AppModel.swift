@@ -8,7 +8,23 @@ import Observation
 final class AppModel {
     enum LoadState: Equatable {
         case idle, loading, loaded
-        case failed(String)
+        case failed(Problem)
+    }
+
+    /// An error as a headline and what to do about it.
+    struct Problem: Equatable {
+        var title: String
+        var detail: String
+
+        init(_ error: Error) {
+            if let error = error as? LocalizedError, let title = error.errorDescription {
+                self.title = title
+                detail = error.recoverySuggestion ?? ""
+            } else {
+                title = "Something went wrong."
+                detail = error.localizedDescription
+            }
+        }
     }
 
     enum ActiveSheet: String, Identifiable {
@@ -92,7 +108,7 @@ final class AppModel {
                 projects = []
                 selectedProjectID = nil
                 sessions = []
-                projectsState = .failed(error.localizedDescription)
+                projectsState = .failed(Problem(error))
             }
         }
     }
@@ -121,7 +137,7 @@ final class AppModel {
                 selectedSessionIDs.formIntersection(sessions.map(\.id))
                 sessionsState = .loaded
             case .failure(let error):
-                sessionsState = .failed(error.localizedDescription)
+                sessionsState = .failed(Problem(error))
             }
         }
     }

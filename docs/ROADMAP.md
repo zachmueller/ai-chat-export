@@ -93,12 +93,22 @@ off as they land, and add new items as they come up.
 
 ## Phase 5: Hardening
 
-- [ ] Run against all real local projects (without committing them). Fix parse gaps and add a
-      scrubbed fixture for each one.
-- [ ] Performance check: index all projects in under a few seconds when warm, and export a 15 MB
-      session in under ~2 s.
-- [ ] Friendly errors for an unreadable or missing source root.
-- [ ] App icon and About box with the version.
+- [x] Run against all real local projects (without committing them). Fix parse gaps and add a
+      scrubbed fixture for each one. Found and fixed:
+      - `queued_command` attachments: 46 messages typed while the assistant was working, plus 155
+        queued task notifications, were dropped. (`queued` fixture)
+      - `<persisted-output>`: 153 large results showed the raw tag and a 2 KB preview. The full
+        output is now restored from `tool-results/`. (`persisted` fixture)
+      - `<ide_opened_file>` and `<ide_selection>` showed as escaped tags, and could have become a
+        session's first prompt. (`ide` fixture, `a4-reminder-first`)
+      - `<fork-boilerplate>` in forked agents, and `[Image: source: <path>]` labels in tool
+        results. (`ide` and `persisted` fixtures)
+- [x] Performance check: index all projects in under a few seconds when warm, and export a 15 MB
+      session in under ~2 s. Measured 0.02 s warm, and 0.67 s for the largest (19 MB) session, in
+      a debug build.
+- [x] Friendly errors for an unreadable or missing source root. Also covered: a root that's a
+      file, an empty root, a project that vanished, and export read and write failures.
+- [x] App icon and About box with the version.
 
 ## Future (post-v1)
 

@@ -67,23 +67,16 @@ struct ProjectSidebar: View {
 
     var body: some View {
         Group {
+            // Root-level problems are explained in the wider detail column (`RootStatus`).
             switch model.projectsState {
-            case .failed(let message):
-                ContentUnavailableView {
-                    Label("Can’t Read Transcripts", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(message)
-                } actions: {
-                    SettingsLink { Text("Choose Another Folder…") }
-                }
+            case .failed:
+                SidebarNote(text: "No projects", systemImage: "exclamationmark.triangle")
             case .loading where model.projects.isEmpty, .idle:
                 ProgressView("Loading projects…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             default:
                 if model.projects.isEmpty {
-                    ContentUnavailableView(
-                        "No Projects", systemImage: "folder",
-                        description: Text("No Claude Code sessions in \(model.root.path)."))
+                    SidebarNote(text: "No projects", systemImage: "folder")
                 } else {
                     List(model.projects, selection: $model.selectedProjectID) { project in
                         ProjectRow(project: project)
@@ -92,6 +85,59 @@ struct ProjectSidebar: View {
             }
         }
         .navigationTitle("Projects")
+    }
+}
+
+private struct SidebarNote: View {
+    let text: String
+    let systemImage: String
+
+    var body: some View {
+        Label(text, systemImage: systemImage)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Why there's nothing to show for the transcript folder as a whole, or nil when it loaded fine
+/// and has projects.
+private struct RootStatus: View {
+    @Bindable var model: AppModel
+
+    static func applies(to model: AppModel) -> Bool {
+        switch model.projectsState {
+        case .failed: true
+        case .loaded: model.projects.isEmpty
+        default: false
+        }
+    }
+
+    var body: some View {
+        if case .failed(let problem) = model.projectsState {
+            ContentUnavailableView {
+                Label(problem.title, systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(problem.detail)
+            } actions: {
+                HStack {
+                    Button("Try Again") { model.refresh() }
+                    SettingsLink { Text("Choose Another Folder…") }
+                }
+                .fixedSize()
+            }
+        } else {
+            ContentUnavailableView {
+                Label("No Sessions Yet", systemImage: "folder")
+            } description: {
+                Text("\(model.root.displayPath) has no Claude Code sessions. They appear here after you use Claude Code. To browse transcripts kept somewhere else, choose their folder in Settings.")
+            } actions: {
+                HStack {
+                    Button("Refresh") { model.refresh() }
+                    SettingsLink { Text("Choose Another Folder…") }
+                }
+                .fixedSize()
+            }
+        }
     }
 }
 
@@ -128,12 +174,20 @@ struct SessionList: View {
 
     var body: some View {
         Group {
-            if model.selectedProject == nil {
+            if RootStatus.applies(to: model) {
+                RootStatus(model: model)
+            } else if model.selectedProject == nil {
                 ContentUnavailableView(
                     "No Project Selected", systemImage: "bubble.left.and.text.bubble.right",
                     description: Text("Select a project to see its sessions."))
-            } else if case .failed(let message) = model.sessionsState {
-                ContentUnavailableView("Can’t Load Sessions", systemImage: "exclamationmark.triangle", description: Text(message))
+            } else if case .failed(let problem) = model.sessionsState {
+                ContentUnavailableView {
+                    Label(problem.title, systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(problem.detail)
+                } actions: {
+                    Button("Refresh") { model.refresh() }
+                }
             } else if model.sessions.isEmpty, model.sessionsState == .loading {
                 ProgressView("Indexing sessions…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.filteredSessions.isEmpty {
