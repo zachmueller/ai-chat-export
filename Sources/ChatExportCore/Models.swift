@@ -61,6 +61,15 @@ public struct SessionSummary: Identifiable, Hashable, Sendable, Codable {
         return "Untitled session"
     }
 
+    public static let snippetLimit = 240
+
+    /// The first prompt on one line, for the session list. Nil when the title already is the
+    /// first prompt.
+    public var promptSnippet: String? {
+        guard title != nil, let firstPrompt else { return nil }
+        return firstPrompt.collapsingWhitespace.truncated(to: Self.snippetLimit)
+    }
+
     /// Case- and diacritic-insensitive substring match on title and first prompt. An empty query
     /// matches everything.
     public func matches(_ query: String) -> Bool {

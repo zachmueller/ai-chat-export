@@ -78,15 +78,18 @@ off as they land, and add new items as they come up.
 
 ## Phase 4: App UI
 
-- [ ] Sidebar with projects, sorted by last activity, with a loading state.
-- [ ] Session list with title, first-prompt snippet, date, and size. Multi-select. `.searchable`
+- [x] Sidebar with projects, sorted by last activity, with a loading state.
+- [x] Session list with title, first-prompt snippet, date, and size. Multi-select. `.searchable`
       filter on title and first prompt.
-- [ ] Indexing runs off the main actor and the list fills in progressively.
-- [ ] Export options sheet with persistence via `@AppStorage`.
-- [ ] Single export with `NSSavePanel`. Batch export with a folder picker, progress, and a
+- [x] Indexing runs off the main actor. Instead of a progressive fill, all projects are indexed
+      in the background (a cold index takes 0.22 s; see DESIGN.md).
+- [x] Export options sheet with persistence via `@AppStorage`.
+- [x] Single export with `NSSavePanel`. Batch export with a folder picker, progress, and a
       per-file error summary.
-- [ ] Settings: override the source root folder.
-- [ ] Toolbar and keyboard: ⌘E to export, ⌘F to focus search, a refresh command.
+- [x] Settings: override the source root folder.
+- [x] Toolbar and keyboard: ⌘E to export, ⌘F to focus search, a refresh command (⌘R).
+- [x] Verified by driving the bundled app: single and batch export, search, Settings override,
+      Use Default, missing-root error, cancelling the save sheet.
 
 ## Phase 5: Hardening
 

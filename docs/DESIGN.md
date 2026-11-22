@@ -344,21 +344,51 @@ images ImageIO can't read get the placeholder instead of a broken icon.
 | Truncate long tool output | on (~200 lines) |
 | Include system notices (API errors, etc.) | off |
 
-The app remembers the last-used options with `@AppStorage`.
+The app remembers the last-used options with `@AppStorage`. The keys are listed once in
+`PreferenceKey` (`export.includeThinking` and so on), and `ExportPreferences.load` reads the same
+keys.
 
 ## App UI
 
-- **Window.** `NavigationSplitView`.
-  - **Sidebar.** Lists projects by display path, with the last-activity date and session count.
-    Sorted by most recent activity.
-  - **Content.** Lists sessions for the selected project: title, first-prompt snippet, updated
-    date, and size. Multi-select is allowed. A `.searchable` field filters as you type. Sorted
-    newest first.
-- **Export.** A toolbar button (⌘E) opens the export options sheet, then an `NSSavePanel` for a
-  single session or an `NSOpenPanel` folder picker for batch export. Show progress for batches.
-  Report per-file failures at the end without stopping the batch.
-- **Source root.** The default is `~/.claude/projects`. Settings can override it (useful for
-  fixtures and backups).
+The app target (`Sources/AIChatExport/`) is thin SwiftUI over the core. `AppModel` is a
+main-actor `@Observable` that runs indexing and exporting in detached tasks. Export logic lives
+in the core's `ConversationExporter`, so it's unit-tested.
+
+- **Window.** A single `Window` scene (not `WindowGroup`) with a two-column
+  `NavigationSplitView`.
+  - **Sidebar.** Projects by folder name, then the full display path (truncated in the middle),
+    then the session count and last-activity date. Sorted by most recent activity. The first
+    project is selected on launch. While loading it shows a spinner. A missing or unreadable root
+    shows "Can't Read Transcripts" with the reason and a link to Settings.
+  - **Content.** Sessions for the selected project, newest first: title, a two-line first-prompt
+    snippet when the title isn't the prompt itself, updated date, size, and a Subagents badge.
+    Multi-select. A toolbar `.searchable` field filters title and first prompt as you type, and
+    the subtitle shows "N of M sessions, K selected". A context menu and double-click export the
+    clicked sessions.
+  - **Indexing.** Projects, then the selected project's sessions, load off the main actor. After
+    the projects load, every project is indexed in the background at utility priority, so
+    switching projects is instant. That replaces the planned progressive fill: a cold index of
+    all 164 real sessions takes 0.22 s, so filling rows in gradually would add complexity for no
+    visible gain.
+- **Export.** ⌘E (File ▸ Export…), the toolbar button, the context menu, or a double-click opens
+  the options sheet. Then:
+  - one session: an `NSSavePanel` with the suggested `ExportFilename` name.
+  - several: an `NSOpenPanel` folder picker, with unique names chosen by `exportBatch`.
+
+  Both panels open as sheets on the main window. They wait for the options sheet to finish
+  closing first, because a panel begun while another sheet is attached never appeared. A
+  progress sheet with Cancel runs during the export. A report sheet at the end lists the count,
+  any per-file failures (the batch keeps going), and has Show in Finder. Nothing opens
+  automatically.
+- **Keyboard.** ⌘E export, ⌘F focuses the search field (`searchFocused`, macOS 15 and later; on
+  14 the field still works by clicking), ⌘R refresh (View menu and toolbar).
+- **Source root.** The default is `~/.claude/projects`. Settings (⌘,) can choose another folder
+  or go back to the default. It's stored as `sourceRootPath`, empty meaning the default. Changing
+  it reloads everything.
+- **SwiftUI macros.** The Command Line Tools ship no `SwiftUIMacros` plugin, and in this SDK
+  `@State`, `@Entry`, and `@Animatable` are macros, so they don't build. The app owns its model
+  with a plain `let` in the `App` struct (created once) and avoids those three. `@Observable`
+  (ObservationMacros), `@AppStorage`, `@FocusState`, and `@Bindable` work.
 
 ## Platform and packaging
 
@@ -436,4 +466,8 @@ The app remembers the last-used options with `@AppStorage`.
 | 2026-11-23 | Markdown images become text links and never load | Loading them would be an external request. |
 | 2026-11-23 | Opaque images try both JPEG and PNG when scaled | With JPEG only, flat screenshots came out larger than the original PNG, so the full-size original was kept. |
 | 2026-11-23 | Unreadable or unsupported images get a placeholder | A broken-image icon tells the reader nothing, and SVG can carry script. |
+| 2026-11-23 | Export logic lives in the core (`ConversationExporter`). The app only shows panels and progress. | Keeps the app thin and the export path unit-tested, as CLAUDE.md requires. |
+| 2026-11-23 | Background index of all projects instead of progressive row fill | A cold index of every session takes 0.22 s, and the prewarm makes project switching instant. |
+| 2026-11-23 | No `@State`, `@Entry`, or `@Animatable` in the app | They're macros in this SDK, and their plugin ships only with Xcode. |
+| 2026-11-23 | Save and folder panels open as sheets, after the options sheet has closed | Free-floating panels looked foreign, and a panel begun during the sheet's close never appeared. |
 | 2026-11-23 | Explicit `-plugin-path` for Swift Testing macros in the test target | Works around intermittent plugin lookup failures when only Command Line Tools are installed. |

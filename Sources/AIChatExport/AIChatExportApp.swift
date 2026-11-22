@@ -4,11 +4,41 @@ import SwiftUI
 @main
 struct AIChatExportApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    // Not `@State`: in this SDK `@State` is a macro whose plugin ships only with Xcode, so it
+    // doesn't build with Command Line Tools. The App value is created once, so `let` owns the
+    // model just as well, and `@Observable` tracking still drives the views.
+    private let model = AppModel()
 
     var body: some Scene {
-        WindowGroup("AI Chat Export") {
-            ContentView()
-                .frame(minWidth: 700, minHeight: 400)
+        Window("AI Chat Export", id: "main") {
+            ContentView(model: model)
+                .frame(minWidth: 760, minHeight: 440)
+        }
+        .commands { AppCommands(model: model) }
+
+        Settings {
+            SettingsView()
+        }
+    }
+}
+
+struct AppCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .importExport) {
+            Button("Export…") { model.beginExport() }
+                .keyboardShortcut("e")
+                .disabled(model.selectedSessions.isEmpty || model.isExporting)
+        }
+        CommandGroup(after: .textEditing) {
+            Button("Find Sessions") { model.requestSearchFocus() }
+                .keyboardShortcut("f")
+        }
+        CommandGroup(before: .toolbar) {
+            Button("Refresh") { model.refresh() }
+                .keyboardShortcut("r")
+            Divider()
         }
     }
 }

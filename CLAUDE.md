@@ -38,6 +38,9 @@ scripts/bundle.sh          # release build → build/AI Chat Export.app (ad-hoc 
   without Xcode.
 - The linker warnings about `/Library/Developer/CommandLineTools/Developer/...` search paths not
   being found come from the Command Line Tools install. They're harmless, so ignore them.
+- Don't use `@State`, `@Entry`, or `@Animatable` in the app. In this SDK they're SwiftUI macros
+  whose plugin ships only with Xcode, so the build fails with "plugin for module 'SwiftUIMacros'
+  not found". See DESIGN.md "App UI".
 - Keep the `-plugin-path` workaround in `Package.swift`. Without it, test builds fail
   intermittently with "plugin for module 'TestingMacros' not found".
 - `CHAT_EXPORT_REAL_DATA=1 swift test --filter RealData` indexes, parses, and renders the real
