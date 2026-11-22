@@ -1,0 +1,40 @@
+# ai-chat-export: agent guide
+
+A native macOS SwiftUI app that exports local AI-assistant transcripts (Claude Code first) to
+self-contained HTML. Read these before making changes:
+
+- [docs/DESIGN.md](docs/DESIGN.md) is the source of truth for architecture, the normalized model,
+  Claude Code format notes and parsing rules, HTML and image rules, and the decision log.
+- [docs/ROADMAP.md](docs/ROADMAP.md) is the phased plan. Check items off as they land.
+
+## Rules
+
+- **Core and UI stay separate.** All parsing, indexing, and rendering logic goes in the
+  `ChatExportCore` package, which has no SwiftUI or AppKit imports except ImageIO and
+  CoreGraphics for images. The app target is thin UI.
+- **Tolerate format drift.** The Claude Code transcript format is private and changes between
+  versions. Unknown record types and fields are ignored, and malformed lines are skipped. When you
+  find a new shape, update DESIGN.md "Claude Code transcript format" and add a fixture.
+- **Privacy.** No network calls. Never commit real transcripts or exported HTML. Fixtures under
+  `Tests/**/Fixtures/` are hand-written or scrubbed.
+- **Self-contained output.** Exported HTML must make zero external requests and be readable
+  without JavaScript.
+- **Escape everything.** Transcript text is untrusted, so raw HTML in it must never reach the
+  output unescaped.
+- Keep DESIGN.md's decision log up to date when a design choice changes.
+
+## Commands
+
+These are filled in during Phase 0, once scaffolding exists.
+
+```bash
+swift test                 # core unit tests
+# xcodegen generate && xcodebuild -scheme AIChatExport build
+```
+
+## Reference
+
+- Visual and structural reference for the HTML output is Notor's exporter:
+  `/Volumes/workplace/notor/src/export/html-exporter.ts`. It's TypeScript, so port it rather than
+  import it.
+- Real transcripts for manual testing are in `~/.claude/projects/`. Read them, never copy them in.

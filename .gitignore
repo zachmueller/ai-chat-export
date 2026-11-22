@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# Xcode / SwiftPM
+build/
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+
+# Generated Xcode project (if using XcodeGen; see docs/DESIGN.md)
+*.xcodeproj/
+
+# Exports and real transcripts must never be committed
+*.html
+!Tests/**/Expected/*.html
+*.jsonl
+!Tests/**/Fixtures/**/*.jsonl

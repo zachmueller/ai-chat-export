@@ -1,0 +1,88 @@
+# Roadmap
+
+Phased plan for v1. The design details for each item are in [DESIGN.md](DESIGN.md). Check items
+off as they land, and add new items as they come up.
+
+## Phase 0: Scaffolding
+
+- [ ] Choose the Markdown → HTML library. Candidates: `swift-markdown` (check its `HTMLFormatter`
+      and whether it escapes raw HTML), `swift-cmark` with GFM extensions, or Ink. Requirements:
+      GFM tables and fenced code, raw HTML escaped, pure Swift or a small C dependency.
+- [ ] `Package.swift` with the `ChatExportCore` library, `ChatExportCoreTests`, and Swift 6
+      language mode.
+- [ ] Generate the app target with XcodeGen (`project.yml`): macOS 14, not sandboxed, local
+      signing. Confirm XcodeGen vs. a checked-in `.xcodeproj` and update DESIGN.md.
+- [ ] Empty `NavigationSplitView` window that builds and runs.
+- [ ] `CLAUDE.md` build and test commands verified (`swift test`, `xcodegen && xcodebuild …`).
+
+## Phase 1: Discovery and session index (core)
+
+- [ ] `TranscriptSource` protocol and normalized `ProjectRef` / `SessionSummary` types.
+- [ ] `ClaudeCodeSource.listProjects()`: enumerate `~/.claude/projects/*`, take the display path
+      from the first record's `cwd`, compute session count and last activity.
+- [ ] `listSessions(in:)`: head scan (first prompt, start time) and tail scan (last `ai-title`,
+      updated time), with a full-scan fallback for the title.
+- [ ] Summary cache keyed by `(path, mtime, size)` in `~/Library/Caches/ai-chat-export/`.
+- [ ] Tests: fixtures with no title, multiple `ai-title` records, a string-content prompt, and a
+      first prompt that is only a system-reminder.
+
+## Phase 2: Transcript parsing (core)
+
+- [ ] Streaming JSONL reader that tolerates malformed lines and ignores unknown types and fields.
+- [ ] Noise filtering: drop record types, `isMeta`, and `<system-reminder>` and other injected
+      wrappers.
+- [ ] Branch resolution: find the leaf and walk `parentUuid` to the root.
+- [ ] Compaction: walk across `compact_boundary` and turn the continuation summary into a
+      `.compaction` block.
+- [ ] Regroup assistant records by `message.id` into turns.
+- [ ] Pair tool uses with tool results.
+- [ ] Load subagent transcripts (`subagents/agent-<id>.jsonl` plus `meta.json`) and attach them
+      to their tool result.
+- [ ] Conversation metadata: models, git branch, cost (`cost-state`), time range.
+- [ ] Fixture tests for each rule in DESIGN.md "Parsing rules".
+
+## Phase 3: HTML rendering (core)
+
+- [ ] Port Notor's embedded CSS and message-block structure to a Swift template, with light and
+      dark mode.
+- [ ] Render the header, user and assistant markdown, collapsible thinking, tool call and result
+      pairs with one-line summaries, nested subagents, compaction markers, and notices.
+- [ ] Escape all text, with raw HTML in the markdown neutralized.
+- [ ] `ImageProcessor`: Scaled (1568 px long edge, PNG or JPEG chosen by size and alpha), Full
+      size, and Omit.
+- [ ] Truncate long tool output (option).
+- [ ] Filename sanitizing and collision handling.
+- [ ] Golden-file snapshot tests for a few fixtures.
+
+## Phase 4: App UI
+
+- [ ] Sidebar with projects, sorted by last activity, with a loading state.
+- [ ] Session list with title, first-prompt snippet, date, and size. Multi-select. `.searchable`
+      filter on title and first prompt.
+- [ ] Indexing runs off the main actor and the list fills in progressively.
+- [ ] Export options sheet with persistence via `@AppStorage`.
+- [ ] Single export with `NSSavePanel`. Batch export with a folder picker, progress, and a
+      per-file error summary.
+- [ ] Settings: override the source root folder.
+- [ ] Toolbar and keyboard: ⌘E to export, ⌘F to focus search, a refresh command.
+
+## Phase 5: Hardening
+
+- [ ] Run against all real local projects (without committing them). Fix parse gaps and add a
+      scrubbed fixture for each one.
+- [ ] Performance check: index all projects in under a few seconds when warm, and export a 15 MB
+      session in under ~2 s.
+- [ ] Friendly errors for an unreadable or missing source root.
+- [ ] App icon and About box with the version.
+
+## Future (post-v1)
+
+- [ ] In-app preview (`WKWebView`) of the rendered HTML.
+- [ ] Open the file in the default browser after export (option).
+- [ ] Full-text search, using an index built in the background.
+- [ ] Render or switch between abandoned branches.
+- [ ] Richer tool rendering: Edit/Write as diffs, Bash with exit status, TodoWrite as a checklist.
+- [ ] Additional `TranscriptSource`s for other harnesses (for example Kiro, Codex CLI, Notor's
+      own JSONL).
+- [ ] Optional embedded data block in the HTML, compatible with Notor's HTML importer.
+- [ ] Simple in-page search or a table of contents (a small inline script with no-JS fallback).
