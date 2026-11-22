@@ -40,6 +40,35 @@ struct RealDataTests {
         for line in stats.report() { print(line) }
     }
 
+    /// Renders every session and checks each output is self-contained and well nested.
+    @Test func rendersAllSessions() throws {
+        let source = ClaudeCodeSource(cache: .inMemory())
+        let renderer = HTMLRenderer()
+        let clock = ContinuousClock()
+        var count = 0, outputBytes = 0, largestOutput = 0, inputBytes: Int64 = 0
+        var slowest: Duration = .zero, slowestInput: Int64 = 0, total: Duration = .zero
+        var images = 0, placeholders = 0
+        for project in try source.listProjects() {
+            for session in try source.listSessions(in: project) {
+                let start = clock.now
+                let html = renderer.render(try source.loadConversation(session))
+                let elapsed = clock.now - start
+                try assertSelfContained(html)
+                count += 1
+                total += elapsed
+                outputBytes += html.utf8.count
+                inputBytes += session.fileSize
+                largestOutput = max(largestOutput, html.utf8.count)
+                images += html.components(separatedBy: "src=\"data:image/").count - 1
+                placeholders += html.components(separatedBy: "class=\"image-placeholder\"").count - 1
+                if elapsed > slowest { slowest = elapsed; slowestInput = session.fileSize }
+            }
+        }
+        print("rendered \(count) sessions: \(inputBytes / 1_000_000) MB in → \(outputBytes / 1_000_000) MB out, largest \(largestOutput / 1_000_000) MB")
+        print("  images embedded \(images), placeholders \(placeholders)")
+        print("  parse + render total \(total), slowest \(slowest) for \(slowestInput / 1_000_000) MB")
+    }
+
     struct ParseStats {
         var sessions = 0, emptySessions = 0, turns = 0
         var toolUses = 0, toolUsesWithoutResult = 0, orphanResults = 0

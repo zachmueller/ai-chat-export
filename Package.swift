@@ -39,6 +39,8 @@ let package = Package(
                 "ChatExportCore",
                 .product(name: "Markdown", package: "swift-markdown"),
             ],
+            // Golden HTML is read from the source tree (#filePath), so it isn't bundled.
+            exclude: ["Expected"],
             resources: [.copy("Fixtures")],
             swiftSettings: testSwiftSettings
         ),

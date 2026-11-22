@@ -59,20 +59,22 @@ off as they land, and add new items as they come up.
 
 ## Phase 3: HTML rendering (core)
 
-- [ ] Port Notor's embedded CSS and message-block structure to a Swift template, with light and
+- [x] Port Notor's embedded CSS and message-block structure to a Swift template, with light and
       dark mode.
-- [ ] Render the header, user and assistant markdown, collapsible thinking, tool call and result
+- [x] Render the header, user and assistant markdown, collapsible thinking, tool call and result
       pairs with one-line summaries, nested subagents, compaction markers, and notices.
-- [ ] `swift-markdown` → HTML visitor: GFM tables, fenced code, raw HTML nodes emitted as
+- [x] `swift-markdown` → HTML visitor: GFM tables, fenced code, raw HTML nodes emitted as
       escaped text, link schemes allow-listed.
-- [ ] Escape all text, with raw HTML in the markdown neutralized.
-- [ ] Render folded task completions on tool calls, and slash-command chips with collapsed
+- [x] Escape all text, with raw HTML in the markdown neutralized.
+- [x] Render folded task completions on tool calls, and slash-command chips with collapsed
       output.
-- [ ] `ImageProcessor`: Scaled (1568 px long edge, PNG or JPEG chosen by size and alpha), Full
+- [x] `ImageProcessor`: Scaled (1568 px long edge, PNG or JPEG chosen by size and alpha), Full
       size, and Omit.
-- [ ] Truncate long tool output (option).
-- [ ] Filename sanitizing and collision handling.
-- [ ] Golden-file snapshot tests for a few fixtures.
+- [x] Truncate long tool output (option).
+- [x] Filename sanitizing and collision handling.
+- [x] Golden-file snapshot tests for a few fixtures.
+- [x] Self-containment check on every output (no scripts or external loads, CSP, balanced tags),
+      including an opt-in render of every real session.
 
 ## Phase 4: App UI
 

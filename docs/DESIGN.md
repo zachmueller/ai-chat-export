@@ -267,51 +267,72 @@ filtered in memory as the user types.
 
 ## HTML output
 
+`HTMLRenderer` (in `ChatExportCore/Render/`) turns a `Conversation` into one HTML string.
+
 - **One file.** CSS is inline in `<style>`. Images are `data:` URIs. Nothing loads from the
-  network. Collapsing uses native `<details>`, so no JavaScript is needed. A small inline script is
-  allowed only for optional nice-to-haves, and the page must be fully readable without it.
-- **Look.** Port the visual design of Notor's HTML exporter
-  (`/Volumes/workplace/notor/src/export/html-exporter.ts`: message blocks, role labels,
-  timestamps, collapsible tool calls and results, token info). Follow light and dark mode with
-  `prefers-color-scheme`.
-- **Header.** Title, project path, git branch, date range, models used, total cost (if known).
+  network. Collapsing uses native `<details>`, so there's no JavaScript at all.
+- **Content-Security-Policy.** A `<meta>` CSP (`default-src 'none'; img-src data:;
+  style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`) blocks every request and
+  script, as a second guard behind the escaping.
+- **Look.** Ported from Notor's HTML exporter
+  (`/Volumes/workplace/notor/src/export/html-exporter.ts`): its color variables, message blocks,
+  role labels, `<details>` styling, and status badges, extended for this model. Light and dark
+  follow `prefers-color-scheme`. The CSS lives in `HTMLStyles.swift`.
+- **Header.** Title, then a list of project path, git branch, date range, models, and total cost,
+  each shown only when known. The footer names the generator version and session id.
+- **Dates.** Message times show only the time on the session's first day, and date and time
+  after that. Each also carries an ISO 8601 `<time datetime>`. Formatting uses the renderer's
+  `timeZone` and `locale`, which the golden tests pin to UTC and `en_US_POSIX`.
 - **Turns.**
-  - User text is rendered as markdown.
-  - Assistant text is rendered as markdown, with fenced code blocks.
-  - Thinking goes in a collapsed `<details>` labeled "Thinking (Ns)".
-  - Tool calls are collapsed `<details>` with the tool name and a one-line summary (for example
-    the Bash `command`, or the Read/Edit `file_path`). The body shows the pretty-printed input
-    JSON and the paired result. Results longer than about 200 lines are truncated with a note
-    (this is an option).
-  - Subagent results get a nested collapsible section labeled with the agent type, containing the
-    rendered subagent transcript.
-  - A tool call with folded `completions` shows each one's status and result in its body, after
-    the launch result. For async agents, this is the agent's final answer.
-  - Thinking with empty text (the usual case) renders as a one-line "Thought for Ns" with nothing
-    to expand.
-  - Slash commands render as a compact monospace `/name args` line in the user turn, with any
-    local output in a collapsed `<details>`.
-  - Compaction gets a divider plus a collapsible summary.
-- **Markdown.** Parse with Apple's `swift-markdown` (cmark-gfm underneath: tables, fenced code,
-  strikethrough, autolinks). Render with our own `MarkupVisitor` that emits HTML, not the built-in
-  `HTMLFormatter`, which passes raw HTML through.
-- **Escaping.** Escape all text. The renderer emits `InlineHTML` and `HTMLBlock` nodes as
-  **visible escaped text**, so they're neither executed nor silently dropped. Link and image
-  destinations are restricted to `http`, `https`, and `mailto`. Anything else renders as text.
-- **Filename.** `<sanitized title>_<yyyyMMdd_HHmmss of session start>.html`. Add ` (2)` and so on
-  when the name already exists.
+  - User text and assistant text are rendered as Markdown. Inside a subagent the user role reads
+    "Prompt".
+  - **Consecutive assistant turns share one message box**, since they're one agentic loop. The
+    model name shows in the role line when it changes.
+  - Thinking with text goes in a collapsed "Thinking (Ns)" `<details>`. Thinking with empty text
+    (the usual case) is a one-line "Thought for Ns". Both are dropped when thinking is off.
+  - **Tool calls** are collapsed `<details>`. The summary line has the tool name, a one-line
+    summary (`ToolSummary`: the Bash `command`, the Read/Edit `file_path`, the Grep pattern, the
+    Agent type and description, and so on), and a status badge: `error`, `no result`, or the last
+    completion's status. The body has Input (pretty-printed JSON), then Result or Error, then each
+    folded completion ("Finished · status · time", its summary, and its result as Markdown), then
+    the subagent.
+  - **Subagents** are a nested `<details>` ("Subagent: Explore — description · N turns") holding
+    the subagent's turns, rendered the same way.
+  - A tool result whose call isn't in the conversation gets the same box, labeled "Tool result".
+  - Slash commands render as a monospace `/name args` line, with local output in a collapsed
+    `<details>`.
+  - Compaction is a dashed divider ("Context compacted automatically") plus a collapsed summary.
+  - Notices: interruptions, task events, and stray command output always show. API errors and
+    retries show only with the system-notices option.
+- **Truncation** (on by default) applies to tool input, tool output, and command output: the
+  first 200 lines, at most 100,000 characters, then "N more lines not shown".
+- **Markdown.** Parse with Apple's `swift-markdown` (cmark-gfm underneath, with tables,
+  strikethrough, and task lists; there's no autolinking). Render with our own `MarkupVisitor`
+  (`MarkdownHTML`), not the built-in `HTMLFormatter`, which passes raw HTML through.
+- **Escaping.** Every piece of transcript text goes through `HTML.escape`, which escapes
+  `& < > " '`. `InlineHTML` and `HTMLBlock` nodes become **visible escaped text**, so they're
+  neither executed nor silently dropped. Link destinations must be `http`, `https`, or `mailto`;
+  anything else renders as text. **Markdown images never load**: they become "[image: alt]",
+  linked when the URL is safe. Code-fence languages are filtered to safe characters.
+- **Filename.** `ExportFilename.make` gives `<sanitized title>_<yyyyMMdd_HHmmss of session
+  start>.html`. Sanitizing turns `/ \ : * ? " < > |` into `-` and control characters into
+  spaces, collapses whitespace, strips leading dots, and caps the title at 80 characters.
+  `ExportFilename.unique` adds ` (2)` and so on, avoiding existing files and names already
+  chosen in the same batch, ignoring case.
 
 ## Images
 
-Rescaling is on by default; the export options sheet can switch it off.
+Rescaling is on by default; the export options sheet can switch it off. `ImageProcessor` runs
+during render, not during indexing.
 
 | Option | Behavior |
 |---|---|
-| **Scaled (default)** | Decode with ImageIO. If the long edge is over **1568 px**, downscale with `CGImageSourceCreateThumbnailAtIndex`. That's the size Claude's vision pipeline downscales to, so the export stays as legible as what the model saw. Re-encode: keep PNG for images with alpha or that are already small, otherwise JPEG at quality 0.8. Keep whichever of original and re-encoded is smaller. |
+| **Scaled (default)** | Decode with ImageIO. Images up to 1568 px and 200 KB are embedded unchanged. If the long edge is over **1568 px**, downscale with `CGImageSourceCreateThumbnailAtIndex`. That's the size Claude's vision pipeline downscales to, so the export stays as legible as what the model saw. Re-encode: images with alpha as PNG, opaque images as both JPEG (quality 0.8) and PNG. Keep the smallest of the candidates and the original. Flat UI screenshots usually win as PNG and photos as JPEG. GIFs are kept as is, since re-encoding would drop animation. |
 | **Full size** | Embed the original bytes unchanged. |
-| **Omit** | Replace each image with a placeholder "[image: WxH, media type]". |
+| **Omit** | Replace each image with a placeholder "[image: W×H, media type]". |
 
-Process images during render, not during indexing.
+In every mode, only PNG, JPEG, GIF, and WebP are embedded. Other types (for example SVG) and
+images ImageIO can't read get the placeholder instead of a broken icon.
 
 ## Export options (sheet)
 
@@ -375,7 +396,14 @@ The app remembers the last-used options with `@AppStorage`.
 - Markdown escaping tests: inline `<script>`, an HTML block, `javascript:` links, and raw HTML
   inside table cells.
 - Fixtures are **hand-written or scrubbed**. Never copy real transcripts into the repo.
-- Use golden HTML snapshots for a few fixtures (`Expected/*.html`).
+- Golden HTML snapshots of six parse fixtures live in `Tests/ChatExportCoreTests/Expected/`.
+  Regenerate them with `CHAT_EXPORT_UPDATE_GOLDEN=1 swift test` after an intended output change,
+  and review the diff.
+- `assertSelfContained` checks every rendered document (fixtures and, in the real-data run,
+  every real session) for no `<script>` or `<link>`, no `url(` or `@import` in the CSS, only
+  `data:image/` sources, the CSP, and balanced tags. Because all text is escaped, an unbalanced
+  tag would mean an escape was missed. Its failures report booleans and tag names, never document
+  text.
 - `RealDataTests` indexes the real `~/.claude/projects` when run with `CHAT_EXPORT_REAL_DATA=1`.
   It prints counts and timings only, never titles or prompts. It's skipped otherwise.
 - Tests use Swift Testing. `Package.swift` passes the Command Line Tools `TestingMacros` plugin
@@ -403,4 +431,9 @@ The app remembers the last-used options with `@AppStorage`.
 | 2026-11-23 | Pair tool results by id across the whole file, and collect a message's blocks by `message.id` across the whole file | Parallel tool calls branch the tree, and a single walk from the leaf dropped 1,742 results and 160 blocks. |
 | 2026-11-23 | The tool result lives inside `ToolUse`, and `completions` is a list | The renderer gets pairs ready-made. One call got 3 notifications. |
 | 2026-11-23 | Never attach a subagent inside itself or an ancestor | A forked agent's transcript contains its own launching call, which nested it 3 levels deep. |
+| 2026-11-23 | CSP `<meta>` in every export | A second guard: even a missed escape can't load anything or run a script. |
+| 2026-11-23 | Consecutive assistant turns share one message box | They're one agentic loop, and separate boxes per API call made long sessions noisy. |
+| 2026-11-23 | Markdown images become text links and never load | Loading them would be an external request. |
+| 2026-11-23 | Opaque images try both JPEG and PNG when scaled | With JPEG only, flat screenshots came out larger than the original PNG, so the full-size original was kept. |
+| 2026-11-23 | Unreadable or unsupported images get a placeholder | A broken-image icon tells the reader nothing, and SVG can carry script. |
 | 2026-11-23 | Explicit `-plugin-path` for Swift Testing macros in the test target | Works around intermittent plugin lookup failures when only Command Line Tools are installed. |

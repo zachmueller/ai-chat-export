@@ -40,8 +40,11 @@ scripts/bundle.sh          # release build → build/AI Chat Export.app (ad-hoc 
   being found come from the Command Line Tools install. They're harmless, so ignore them.
 - Keep the `-plugin-path` workaround in `Package.swift`. Without it, test builds fail
   intermittently with "plugin for module 'TestingMacros' not found".
-- `CHAT_EXPORT_REAL_DATA=1 swift test --filter RealData` indexes the real `~/.claude/projects`
-  and prints counts and timings. Never make it print titles or prompts.
+- `CHAT_EXPORT_REAL_DATA=1 swift test --filter RealData` indexes, parses, and renders the real
+  `~/.claude/projects` and prints counts and timings. Never make it print titles, prompts, or
+  HTML, including in `#expect` failure messages, which print the values they compare.
+- `CHAT_EXPORT_UPDATE_GOLDEN=1 swift test` rewrites `Tests/ChatExportCoreTests/Expected/*.html`.
+  Review the diff before committing.
 
 ## Reference
 
