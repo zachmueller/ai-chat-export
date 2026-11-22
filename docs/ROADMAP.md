@@ -20,15 +20,20 @@ off as they land, and add new items as they come up.
 
 ## Phase 1: Discovery and session index (core)
 
-- [ ] `TranscriptSource` protocol and normalized `ProjectRef` / `SessionSummary` types.
-- [ ] `ClaudeCodeSource.listProjects()`: enumerate `~/.claude/projects/*`, take the display path
-      from the first record's `cwd`, compute session count and last activity.
-- [ ] `listSessions(in:)`: head scan (first prompt, start time) and tail scan (last
-      `custom-title`, else last `ai-title`, plus updated time), with a full-scan fallback for the
-      title.
-- [ ] Summary cache keyed by `(path, mtime, size)` in `~/Library/Caches/ai-chat-export/`.
-- [ ] Tests: fixtures with no title, multiple `ai-title` records, a `custom-title` overriding
-      `ai-title`, a string-content prompt, and a first prompt that is only a system-reminder.
+- [x] `TranscriptSource` protocol and normalized `ProjectRef` / `SessionSummary` types.
+      (`loadConversation` joins the protocol in Phase 2.)
+- [x] `ClaudeCodeSource.listProjects()`: enumerate `~/.claude/projects/*`, take the display path
+      from the newest session's `cwd`, compute session count and last activity. Folders without
+      sessions (such as `memory/`-only folders) are excluded.
+- [x] `listSessions(in:)`: memory-mapped head scan (first prompt, start time), whole-file token
+      search for the last `custom-title` or `ai-title`, and a reverse scan for the updated time.
+- [x] Summary cache keyed by `(path, mtime, size)` in `~/Library/Caches/ai-chat-export/`, with
+      a format version and pruning.
+- [x] Tests: fixtures with no title, multiple `ai-title` records, a `custom-title` overriding
+      `ai-title`, a string-content prompt, a first prompt that is only a system-reminder, a
+      slash-command-only session, an image-only prompt, and malformed lines. Plus an opt-in
+      real-data run (`CHAT_EXPORT_REAL_DATA=1`).
+- [x] Search helper `SessionSummary.matches(_:)` (case- and diacritic-insensitive).
 
 ## Phase 2: Transcript parsing (core)
 

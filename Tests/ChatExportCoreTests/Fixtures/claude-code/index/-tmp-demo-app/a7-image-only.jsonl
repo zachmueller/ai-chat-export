@@ -1,0 +1,1 @@
+{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"2026-11-07T05:00:00.000Z","cwd":"/tmp/demo-app","sessionId":"a7-image-only","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}}

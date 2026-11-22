@@ -61,8 +61,8 @@ The model is harness-agnostic and roughly follows the Anthropic content-block vo
 
 ```swift
 struct ProjectRef     { id, displayName (real cwd path), url, sessionCount, lastActivity }
-struct SessionSummary { id, projectID, fileURL, title?, firstPrompt?, startedAt, updatedAt,
-                        fileSize, hasSubagents }
+struct SessionSummary { id, projectID, fileURL, title?, firstPrompt?, cwd?, startedAt,
+                        updatedAt, fileSize, hasSubagents }   // + displayTitle, matches(query)
 struct Conversation   { id, title, project, startedAt, updatedAt, models: [String],
                         gitBranch?, totalCostUSD?, turns: [Turn] }
 struct Turn           { id, role (.user | .assistant | .system), timestamp, model?, blocks: [Block] }
@@ -98,6 +98,7 @@ failing. When something breaks, fix the parser and add a fixture.
     <sessionId>/subagents/
       agent-<agentId>.jsonl         subagent transcript (isSidechain: true)
       agent-<agentId>.meta.json     {"agentType": "general-purpose", ...}
+    memory/                         Claude Code memory files, not transcripts (ignore)
 ```
 
 - The `<encoded-cwd>` folder name is `/` → `-`, which loses information because paths can contain
@@ -185,18 +186,37 @@ the Agent tool it includes `agentId`).
 
 ### Cheap session indexing (for the list and search)
 
-A full parse of every session would be too slow. To build a `SessionSummary`:
+A full parse of every session would be too slow. `SessionIndexer` memory-maps the file and makes
+three cheap passes to build a `SessionSummary`:
 
-- **Head scan.** Read the first ~64 KB. Find the first real user prompt (after filtering) for
-  `firstPrompt`, plus `startedAt` and `cwd`.
-- **Tail scan.** Read the last ~64 KB. Find the last `custom-title`, else the last `ai-title`,
-  for `title`, plus `updatedAt`. If neither is found, fall back to a streaming full scan for
-  both. A `custom-title` anywhere in the file beats any `ai-title`.
-- Use file `mtime` and size from the filesystem. `hasSubagents` comes from checking whether the
-  `subagents/` directory exists.
-- **Cache** summaries keyed by `(path, mtime, size)` in `~/Library/Caches/ai-chat-export/`, so
-  later launches only re-scan changed files.
-- If there's no title, display the first prompt truncated to a sensible length.
+- **Head.** Read lines from the start until it has the first prompt, `cwd`, and `startedAt` (the
+  first `timestamp` on any record). There's no fixed byte budget, because real first prompts end as
+  far as 1.1 MB into the file, behind pasted images. Once `cwd` and `startedAt` are known, only
+  lines containing `"user"` are decoded.
+- **Titles.** Search the whole mapped file with `memmem` for the tokens `"custom-title"` and
+  `"ai-title"`, quotes included, and decode only the matching lines. Inside JSON string content
+  every `"` is escaped as `\"`, so transcript text that mentions these record types can't match.
+  The last `custom-title` wins, else the last `ai-title`.
+- **Tail.** Read lines backwards from the end until one has a top-level `timestamp`, which gives
+  `updatedAt`.
+- **First prompt.** This is the first `user` record that isn't `isMeta`, a sidechain, or a tool
+  result, and that still has text after injected spans are stripped (`HarnessMarkup`). If its only
+  content is images, the prompt is `[Image]`. Slash commands and task notifications don't count,
+  but if a session has nothing else, the first slash command (`/name args`) is used. Capped at
+  1,000 characters.
+- `fileSize` and `mtime` come from the filesystem. `mtime` is the fallback for missing
+  timestamps. `hasSubagents` is true when `<sessionId>/subagents/` exists.
+- **Cache.** Summaries are keyed by `(path, mtime, size)` in
+  `~/Library/Caches/ai-chat-export/session-index.json`, so later launches only re-scan changed
+  files. The file carries a `formatVersion`; bump it whenever the indexing logic changes. Entries
+  for deleted sessions are pruned when their project is listed. A corrupt cache file is ignored.
+- **Display title.** `displayTitle` is the title, else the first prompt on one line cut to 100
+  characters, else "Untitled session".
+- **Projects.** `listProjects` counts top-level `*.jsonl` files and takes the newest `mtime` as
+  `lastActivity`. The display name is the `cwd` from the newest session, read from the cache when
+  possible. Folders with no top-level `*.jsonl` are left out. Real data has many that only hold a
+  `memory/` directory.
+- **Measured** on 164 real sessions (386 MB): 0.22 s cold and 0.02 s from the disk cache.
 
 Search is a case-insensitive, diacritic-insensitive substring match on `title + firstPrompt`,
 filtered in memory as the user types.
@@ -309,6 +329,11 @@ The app remembers the last-used options with `@AppStorage`.
   inside table cells.
 - Fixtures are **hand-written or scrubbed**. Never copy real transcripts into the repo.
 - Use golden HTML snapshots for a few fixtures (`Expected/*.html`).
+- `RealDataTests` indexes the real `~/.claude/projects` when run with `CHAT_EXPORT_REAL_DATA=1`.
+  It prints counts and timings only, never titles or prompts. It's skipped otherwise.
+- Tests use Swift Testing. `Package.swift` passes the Command Line Tools `TestingMacros` plugin
+  folder explicitly, because without it about 3 of 4 test builds fail with "plugin for module
+  'TestingMacros' not found".
 
 ## Decision log
 
@@ -326,3 +351,6 @@ The app remembers the last-used options with `@AppStorage`.
 | 2026-11-23 | Fold `<task-notification>` results into the launching tool call by `tool-use-id` | 30 of 31 observed agents were async, so the real answer only arrives in the notification. Unmatched events become collapsed notices. |
 | 2026-11-23 | Slash commands render as a `/name args` chip with collapsed local output | Shows what the user did without cluttering the transcript. |
 | 2026-11-23 | `custom-title` beats `ai-title` | A title the user set by renaming the session reflects their intent. |
+| 2026-11-23 | Index with a memory map: head lines until found, `memmem` token search for titles, reverse lines for `updatedAt`. No fixed 64 KB head or tail. | Real first prompts sit as deep as 1.1 MB, and a `custom-title` anywhere must win. The token search covers the whole file cheaply (0.22 s cold for 386 MB). |
+| 2026-11-23 | A slash command is the fallback first prompt | Some sessions contain only slash commands, and `/name args` still identifies them. |
+| 2026-11-23 | Explicit `-plugin-path` for Swift Testing macros in the test target | Works around intermittent plugin lookup failures when only Command Line Tools are installed. |

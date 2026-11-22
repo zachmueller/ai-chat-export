@@ -1,5 +1,16 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+// Workaround: with Command Line Tools only (no Xcode), the compiler intermittently fails to find
+// the Swift Testing macro plugin ("plugin for module 'TestingMacros' not found"), in about 3 of 4
+// test-target rebuilds. Passing its folder explicitly makes builds reliable. Remove this once the
+// toolchain is fixed.
+let cltTestingPlugins = "/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing"
+let testSwiftSettings: [SwiftSetting] =
+    FileManager.default.fileExists(atPath: cltTestingPlugins)
+    ? [.unsafeFlags(["-plugin-path", cltTestingPlugins])]
+    : []
 
 let package = Package(
     name: "ai-chat-export",
@@ -27,7 +38,9 @@ let package = Package(
             dependencies: [
                 "ChatExportCore",
                 .product(name: "Markdown", package: "swift-markdown"),
-            ]
+            ],
+            resources: [.copy("Fixtures")],
+            swiftSettings: testSwiftSettings
         ),
     ]
 )
