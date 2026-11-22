@@ -9,8 +9,9 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 
-# Generated Xcode project (if using XcodeGen; see docs/DESIGN.md)
+# Xcode projects aren't used (SwiftPM only; see docs/DESIGN.md)
 *.xcodeproj/
+*.app/
 
 # Exports and real transcripts must never be committed
 *.html

@@ -5,26 +5,30 @@ off as they land, and add new items as they come up.
 
 ## Phase 0: Scaffolding
 
-- [ ] Choose the Markdown → HTML library. Candidates: `swift-markdown` (check its `HTMLFormatter`
-      and whether it escapes raw HTML), `swift-cmark` with GFM extensions, or Ink. Requirements:
-      GFM tables and fenced code, raw HTML escaped, pure Swift or a small C dependency.
-- [ ] `Package.swift` with the `ChatExportCore` library, `ChatExportCoreTests`, and Swift 6
-      language mode.
-- [ ] Generate the app target with XcodeGen (`project.yml`): macOS 14, not sandboxed, local
-      signing. Confirm XcodeGen vs. a checked-in `.xcodeproj` and update DESIGN.md.
-- [ ] Empty `NavigationSplitView` window that builds and runs.
-- [ ] `CLAUDE.md` build and test commands verified (`swift test`, `xcodegen && xcodebuild …`).
+- [x] Choose the Markdown → HTML library: `swift-markdown` with our own HTML visitor (see
+      DESIGN.md decision log).
+- [x] Choose the build setup: SwiftPM only, with `scripts/bundle.sh` (see DESIGN.md "Platform
+      and packaging").
+- [ ] `Package.swift` with the `ChatExportCore` library, `ChatExportCoreTests`, and the
+      `AIChatExport` executable target. Swift 6 language mode, macOS 14, `swift-markdown`
+      dependency.
+- [ ] `scripts/bundle.sh`: release build, `.app` layout with `Info.plist`, ad-hoc codesign.
+- [ ] Empty `NavigationSplitView` window that builds, runs with `swift run`, and launches from
+      the bundled `.app`.
+- [ ] `CLAUDE.md` build and test commands verified (`swift build`, `swift test`, `swift run
+      AIChatExport`, `scripts/bundle.sh`).
 
 ## Phase 1: Discovery and session index (core)
 
 - [ ] `TranscriptSource` protocol and normalized `ProjectRef` / `SessionSummary` types.
 - [ ] `ClaudeCodeSource.listProjects()`: enumerate `~/.claude/projects/*`, take the display path
       from the first record's `cwd`, compute session count and last activity.
-- [ ] `listSessions(in:)`: head scan (first prompt, start time) and tail scan (last `ai-title`,
-      updated time), with a full-scan fallback for the title.
+- [ ] `listSessions(in:)`: head scan (first prompt, start time) and tail scan (last
+      `custom-title`, else last `ai-title`, plus updated time), with a full-scan fallback for the
+      title.
 - [ ] Summary cache keyed by `(path, mtime, size)` in `~/Library/Caches/ai-chat-export/`.
-- [ ] Tests: fixtures with no title, multiple `ai-title` records, a string-content prompt, and a
-      first prompt that is only a system-reminder.
+- [ ] Tests: fixtures with no title, multiple `ai-title` records, a `custom-title` overriding
+      `ai-title`, a string-content prompt, and a first prompt that is only a system-reminder.
 
 ## Phase 2: Transcript parsing (core)
 
@@ -38,6 +42,10 @@ off as they land, and add new items as they come up.
 - [ ] Pair tool uses with tool results.
 - [ ] Load subagent transcripts (`subagents/agent-<id>.jsonl` plus `meta.json`) and attach them
       to their tool result.
+- [ ] Parse `<task-notification>` messages. Fold matched ones (by `tool-use-id`) into the
+      launching tool result as `completion`. Turn unmatched ones into `.notice(task_event)`.
+- [ ] Parse slash commands (`<command-name>`/`<command-args>`) into `.slashCommand`, attaching
+      the following `<local-command-stdout>` as output. Strip `<local-command-caveat>`.
 - [ ] Conversation metadata: models, git branch, cost (`cost-state`), time range.
 - [ ] Fixture tests for each rule in DESIGN.md "Parsing rules".
 
@@ -47,7 +55,11 @@ off as they land, and add new items as they come up.
       dark mode.
 - [ ] Render the header, user and assistant markdown, collapsible thinking, tool call and result
       pairs with one-line summaries, nested subagents, compaction markers, and notices.
+- [ ] `swift-markdown` → HTML visitor: GFM tables, fenced code, raw HTML nodes emitted as
+      escaped text, link schemes allow-listed.
 - [ ] Escape all text, with raw HTML in the markdown neutralized.
+- [ ] Render folded task completions on tool calls, and slash-command chips with collapsed
+      output.
 - [ ] `ImageProcessor`: Scaled (1568 px long edge, PNG or JPEG chosen by size and alpha), Full
       size, and Omit.
 - [ ] Truncate long tool output (option).

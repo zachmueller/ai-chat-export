@@ -71,10 +71,13 @@ enum Block {
     case thinking(String, durationMs: Int?)
     case image(ImageData)                // mediaType + bytes
     case toolUse(id, name, inputJSON)
-    case toolResult(toolUseID, content: [Block], isError: Bool, subagent: Conversation?)
+    case toolResult(toolUseID, content: [Block], isError: Bool, subagent: Conversation?,
+                    completion: TaskCompletion?)   // async/background result, folded in
+    case slashCommand(name: String, args: String, output: String?)
     case compaction(summary: String)     // marker plus collapsed summary
-    case notice(kind, String)            // e.g. api_error, interrupted
+    case notice(kind, String)            // e.g. api_error, interrupted, task_event
 }
+struct TaskCompletion { status: String?, summary: String, result: String? }
 ```
 
 Tool results are attached under their `toolUse` when rendering, matched by id. In the transcript
@@ -111,11 +114,33 @@ Each line is a JSON object with `type`. Records seen so far:
 |---|---|
 | `user` | Keep. A human prompt (`text`, `image` blocks) or tool results (`tool_result` blocks). `message.content` can be a **string or an array**. |
 | `assistant` | Keep. Holds **exactly one content block per record** (`text`, `thinking`, or `tool_use`). Regroup by `message.id`. |
-| `system` | Partly keep. `subtype: compact_boundary` gives a compaction marker, `api_error` gives an optional notice, others are dropped. |
+| `system` | Partly keep. `subtype: compact_boundary` gives a compaction marker, `api_error` gives an optional notice, others (e.g. `informational`) are dropped. |
 | `ai-title` | Metadata. `aiTitle` gets rewritten during a session, so **the last one wins**. |
+| `custom-title` | Metadata. `customTitle`, set when the user renames the session. **Wins over `ai-title`**; the last one wins. |
 | `last-prompt` | Metadata. `lastPrompt`, `leafUuid`. |
 | `cost-state` | Metadata. `totalCostUSD`, durations, lines added/removed. |
-| `attachment`, `api-request`, `api-request-blob`, `api-request-shape`, `atis-latch`, `tools-used`, `queue-operation`, `file-history-snapshot`, `file-history-delta` | Drop. These are noise. |
+| `attachment`, `api-request`, `api-request-blob`, `api-request-shape`, `atis-latch`, `tools-used`, `queue-operation`, `file-history-snapshot`, `file-history-delta`, `mode` | Drop. These are noise. |
+
+`compact_boundary` records carry `logicalParentUuid` (confirmed) and `compactMetadata`
+(`trigger`, `preTokens`, `postTokens`, `durationMs`, …). In one observed case the
+`logicalParentUuid` did not resolve within the same file, so the walk must end cleanly there.
+
+### Harness-injected user messages
+
+Some `user` records aren't typed by the human. Their text starts with a wrapper tag:
+
+| Leading tag | Meaning | Handling |
+|---|---|---|
+| `<system-reminder>` | Harness context | Strip the span. |
+| `<local-command-caveat>` | Boilerplate preceding local command output | Strip. |
+| `<command-name>`, `<command-message>`, `<command-args>` | A slash command the user ran | `.slashCommand` block. |
+| `<local-command-stdout>` | Output of a local slash command | `output` of the preceding `.slashCommand`. |
+| `<task-notification>` | Async/background task finished, or an event fired (has `origin`) | See parsing rule 6b. |
+
+`<task-notification>` children seen: `task-id`, `summary`, `status`, `tool-use-id`,
+`output-file`, `result`, `usage`, `note`, `event`. When present, `tool-use-id` matches the
+`tool_use.id` that launched the task. For async agents, `task-id` equals the agent's `agentId`.
+Notifications with `event` and no `tool-use-id` are standalone events.
 
 Useful fields on `user`/`assistant` records: `uuid`, `parentUuid`, `isSidechain`, `isMeta`,
 `timestamp`, `cwd`, `gitBranch`, `sessionId`, `agentId` (subagents), `message.model`,
@@ -133,8 +158,7 @@ the Agent tool it includes `agentId`).
    with `isSidechain == false`. Walk `parentUuid` back to the root and reverse. That gives the
    conversation as it ended. Abandoned branches are left out in v1.
 3. **Compaction.** A `compact_boundary` restarts the chain. If the walk reaches it, continue through
-   its logical parent (verify the field name against a fixture, likely `logicalParentUuid`) so
-   history before the compaction is kept. Render a compaction marker. The following synthetic
+   its `logicalParentUuid` so history before the compaction is kept. Render a compaction marker. The following synthetic
    `user` message ("This session is being continued from a previous conversation…") becomes the
    marker's collapsed summary, not a user turn.
 4. **Regrouping.** Merge consecutive `assistant` records that share `message.id` into one assistant
@@ -145,7 +169,17 @@ the Agent tool it includes `agentId`).
 6. **Subagents.** When a tool result's `toolUseResult.agentId` is present and
    `subagents/agent-<agentId>.jsonl` exists, parse it with the same pipeline (no branch walk is
    needed, since its records chain on their own). Attach it to that tool result. Use
-   `meta.json`'s `agentType` as the label.
+   `meta.json`'s `agentType` as the label (`meta.json` also has `toolUseId`, `description`, and
+   `model`). Most agents are launched async: the tool result has `isAsync: true` and
+   `status: "async_launched"`, so the final answer comes from rule 6b.
+   - **6b. Task notifications.** Parse `<task-notification>` messages. If `tool-use-id` matches a
+     tool call in the conversation, fold the notification into that call's tool result as its
+     `completion` (status, summary, result) and drop it from the timeline. This covers async
+     agents and background Bash alike. A notification that doesn't match becomes a collapsed
+     `.notice(task_event)` at its place in the timeline. It's always shown, because the next
+     assistant turn usually responds to it.
+   - **6c. Slash commands.** A `<command-name>` message becomes a `.slashCommand` in a user turn.
+     A following `<local-command-stdout>` message becomes its `output`.
 7. **Robustness.** A malformed line is logged and skipped. A missing parent ends the walk at that
    point.
 
@@ -155,8 +189,9 @@ A full parse of every session would be too slow. To build a `SessionSummary`:
 
 - **Head scan.** Read the first ~64 KB. Find the first real user prompt (after filtering) for
   `firstPrompt`, plus `startedAt` and `cwd`.
-- **Tail scan.** Read the last ~64 KB. Find the last `ai-title` for `title`, plus `updatedAt`.
-  If none is found, fall back to a streaming full scan for `ai-title` only.
+- **Tail scan.** Read the last ~64 KB. Find the last `custom-title`, else the last `ai-title`,
+  for `title`, plus `updatedAt`. If neither is found, fall back to a streaming full scan for
+  both. A `custom-title` anywhere in the file beats any `ai-title`.
 - Use file `mtime` and size from the filesystem. `hasSubagents` comes from checking whether the
   `subagents/` directory exists.
 - **Cache** summaries keyed by `(path, mtime, size)` in `~/Library/Caches/ai-chat-export/`, so
@@ -186,9 +221,17 @@ filtered in memory as the user types.
     (this is an option).
   - Subagent results get a nested collapsible section labeled with the agent type, containing the
     rendered subagent transcript.
+  - A tool call with a folded `completion` shows the final status and result in its body, after
+    the launch result. For async agents, this is the agent's final answer.
+  - Slash commands render as a compact monospace `/name args` line in the user turn, with any
+    local output in a collapsed `<details>`.
   - Compaction gets a divider plus a collapsible summary.
-- **Escaping.** Escape all text. Markdown output must not pass through raw HTML from the
-  transcript. Configure the Markdown renderer to escape inline HTML.
+- **Markdown.** Parse with Apple's `swift-markdown` (cmark-gfm underneath: tables, fenced code,
+  strikethrough, autolinks). Render with our own `MarkupVisitor` that emits HTML, not the built-in
+  `HTMLFormatter`, which passes raw HTML through.
+- **Escaping.** Escape all text. The renderer emits `InlineHTML` and `HTMLBlock` nodes as
+  **visible escaped text**, so they're neither executed nor silently dropped. Link and image
+  destinations are restricted to `http`, `https`, and `mailto`. Anything else renders as text.
 - **Filename.** `<sanitized title>_<yyyyMMdd_HHmmss of session start>.html`. Add ` (2)` and so on
   when the name already exists.
 
@@ -235,19 +278,30 @@ The app remembers the last-used options with `@AppStorage`.
 - macOS 14+ (Sonoma), Swift 6, SwiftUI with Observation (`@Observable`).
 - **Not sandboxed.** This is a personal tool, and it needs read access to `~/.claude`. If
   sandboxing is ever needed, switch to a user-selected folder plus a security-scoped bookmark.
-- Signed with "Sign to Run Locally" or a personal team. No notarization needed for personal use.
-- **Project layout** (to confirm in Phase 0):
-  - `Package.swift` defines `ChatExportCore` and `ChatExportCoreTests`.
-  - The app target is generated by **XcodeGen** from `project.yml`, so there is no hand-edited
-    `.pbxproj`. The generated `.xcodeproj` is gitignored.
+- Ad-hoc signed (`codesign --sign -`). No notarization needed for personal use.
+- **SwiftPM only. No Xcode project.** This builds with Command Line Tools alone.
+  - `Package.swift` defines the `ChatExportCore` library, `ChatExportCoreTests`, and the
+    `AIChatExport` executable target (the SwiftUI app).
+  - `scripts/bundle.sh` runs `swift build -c release` and assembles `build/AI Chat Export.app`
+    (`Contents/MacOS/`, `Info.plist`, `Resources/AppIcon.icns`), then ad-hoc signs it.
+  - The app sets `NSApp.setActivationPolicy(.regular)` at launch so that `swift run` gives it a
+    Dock icon, a menu bar, and keyboard focus.
+  - The icon is an `.iconset` turned into `.icns` with `iconutil`. There's no asset catalog,
+    because `actool` needs Xcode.
+  - Trade-off: no Xcode previews or asset catalogs. If those are ever wanted, add an XcodeGen
+    `project.yml` that consumes the same package.
 
 ## Testing
 
 - Core logic is unit-tested with `swift test`.
 - Fixtures live in `Tests/ChatExportCoreTests/Fixtures/claude-code/`. Each is a small JSONL file
   covering one behavior: basic turn, string vs. array content, multi-block assistant regroup, tool
-  pairing, rewind branch, compaction, subagent, image, isMeta and system-reminder stripping,
+  pairing, rewind branch, compaction (including an unresolvable `logicalParentUuid`), subagent,
+  async agent with a matching task-notification, unmatched task event, slash command with local
+  stdout, `custom-title` overriding `ai-title`, image, isMeta and system-reminder stripping,
   malformed line, unknown record type.
+- Markdown escaping tests: inline `<script>`, an HTML block, `javascript:` links, and raw HTML
+  inside table cells.
 - Fixtures are **hand-written or scrubbed**. Never copy real transcripts into the repo.
 - Use golden HTML snapshots for a few fixtures (`Expected/*.html`).
 
@@ -262,3 +316,8 @@ The app remembers the last-used options with `@AppStorage`.
 | 2026-11-23 | Images scaled to 1568 px long edge by default, with full size as an option | Keeps files small while staying as legible as what the model saw. |
 | 2026-11-23 | Render only the final branch | Matches how the conversation ended. Alternate branches may come later. |
 | 2026-11-23 | Tolerate format drift | It's a personal tool on a private format, so it gets fixed as things break. |
+| 2026-11-23 | SwiftPM only, with `scripts/bundle.sh` to build the `.app`. No XcodeGen or `.xcodeproj`. | Xcode isn't installed, so this works with Command Line Tools alone and keeps one build system. Costs Xcode previews and asset catalogs. |
+| 2026-11-23 | Markdown: `swift-markdown` parser plus our own HTML visitor | GFM support through cmark-gfm, and full control over escaping. Raw HTML shows as escaped text instead of being dropped or passed through. |
+| 2026-11-23 | Fold `<task-notification>` results into the launching tool call by `tool-use-id` | 30 of 31 observed agents were async, so the real answer only arrives in the notification. Unmatched events become collapsed notices. |
+| 2026-11-23 | Slash commands render as a `/name args` chip with collapsed local output | Shows what the user did without cluttering the transcript. |
+| 2026-11-23 | `custom-title` beats `ai-title` | A title the user set by renaming the session reflects their intent. |

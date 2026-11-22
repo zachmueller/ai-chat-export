@@ -25,11 +25,14 @@ self-contained HTML. Read these before making changes:
 
 ## Commands
 
-These are filled in during Phase 0, once scaffolding exists.
+SwiftPM only, with no Xcode project (Command Line Tools are enough). These get verified in
+Phase 0, once scaffolding exists.
 
 ```bash
+swift build                # build core and app
 swift test                 # core unit tests
-# xcodegen generate && xcodebuild -scheme AIChatExport build
+swift run AIChatExport     # run the app unbundled
+scripts/bundle.sh          # release build → build/AI Chat Export.app (ad-hoc signed)
 ```
 
 ## Reference

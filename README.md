@@ -28,8 +28,8 @@ Pre-implementation. The design and plan are in:
 
 ## Stack
 
-SwiftUI, macOS 14+. There's no runtime dependency beyond Apple frameworks, plus a Swift Markdown
-library chosen in Phase 0.
+SwiftUI, macOS 14+, built with SwiftPM alone (no Xcode project). The only dependency beyond Apple
+frameworks is Apple's [swift-markdown](https://github.com/swiftlang/swift-markdown).
 
 ## Privacy
 
