@@ -154,11 +154,4 @@ enum SessionIndexer {
         case .commandOutput, .taskNotification: return nil
         }
     }
-
-    private static func nonEmptyString(_ value: Any?) -> String? {
-        guard let string = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !string.isEmpty
-        else { return nil }
-        return string
-    }
 }

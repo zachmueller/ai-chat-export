@@ -77,6 +77,15 @@ public final class ClaudeCodeSource: TranscriptSource {
         return results.values.sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    public func loadConversation(_ session: SessionSummary) throws -> Conversation {
+        let subagents = session.fileURL.deletingLastPathComponent()
+            .appendingPathComponent(session.id, isDirectory: true)
+            .appendingPathComponent("subagents", isDirectory: true)
+        let parser = TranscriptParser(
+            subagentDirectory: FileManager.default.fileExists(atPath: subagents.path) ? subagents : nil)
+        return try parser.parse(fileURL: session.fileURL, id: session.id)
+    }
+
     /// Top-level `*.jsonl` files in a project folder. Subagent transcripts live deeper and are
     /// excluded.
     private func sessionFiles(in folder: URL) throws -> [SessionIndexer.FileInfo] {

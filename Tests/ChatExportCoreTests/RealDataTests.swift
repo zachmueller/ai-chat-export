@@ -25,6 +25,96 @@ struct RealDataTests {
         #expect(warm.sessions.count == cold.sessions.count)
     }
 
+    @Test func parsesAllSessions() throws {
+        let source = ClaudeCodeSource(cache: .inMemory())
+        var stats = ParseStats()
+        let clock = ContinuousClock()
+        for project in try source.listProjects() {
+            for session in try source.listSessions(in: project) {
+                let start = clock.now
+                let conversation = try source.loadConversation(session)
+                let elapsed = clock.now - start
+                stats.add(conversation, elapsed: elapsed, bytes: session.fileSize)
+            }
+        }
+        for line in stats.report() { print(line) }
+    }
+
+    struct ParseStats {
+        var sessions = 0, emptySessions = 0, turns = 0
+        var toolUses = 0, toolUsesWithoutResult = 0, orphanResults = 0
+        var subagents = 0, completions = 0, taskEvents = 0
+        var compactions = 0, compactionsWithoutSummary = 0
+        var slashCommands = 0, slashWithOutput = 0, commandOutputNotices = 0
+        var interrupted = 0, apiErrors = 0, apiRetries = 0, thinking = 0, emptyThinking = 0, images = 0
+        var total: Duration = .zero
+        var slowest: Duration = .zero
+        var slowestBytes: Int64 = 0
+
+        mutating func add(_ conversation: Conversation, elapsed: Duration, bytes: Int64) {
+            sessions += 1
+            if conversation.turns.isEmpty { emptySessions += 1 }
+            total += elapsed
+            if elapsed > slowest { slowest = elapsed; slowestBytes = bytes }
+            count(conversation)
+        }
+
+        private mutating func count(_ conversation: Conversation) {
+            turns += conversation.turns.count
+            for block in conversation.turns.flatMap(\.blocks) { count(block) }
+        }
+
+        private mutating func count(_ block: Block) {
+            switch block {
+            case .toolUse(let use):
+                toolUses += 1
+                if let result = use.result { count(result) } else { toolUsesWithoutResult += 1 }
+            case .toolResult(let result):
+                orphanResults += 1
+                count(result)
+            case .thinking(let text, _):
+                thinking += 1
+                if text.isEmpty { emptyThinking += 1 }
+            case .image: images += 1
+            case .slashCommand(_, _, let output):
+                slashCommands += 1
+                if output != nil { slashWithOutput += 1 }
+            case .compaction(let summary, _):
+                compactions += 1
+                if summary == nil { compactionsWithoutSummary += 1 }
+            case .notice(let kind, _):
+                switch kind {
+                case .interrupted: interrupted += 1
+                case .apiError: apiErrors += 1
+                case .apiRetry: apiRetries += 1
+                case .taskEvent: taskEvents += 1
+                case .commandOutput: commandOutputNotices += 1
+                }
+            case .text: break
+            }
+        }
+
+        private mutating func count(_ result: ToolResult) {
+            completions += result.completions.count
+            for block in result.content { count(block) }
+            if let subagent = result.subagent {
+                subagents += 1
+                count(subagent.conversation)
+            }
+        }
+
+        func report() -> [String] {
+            [
+                "parsed \(sessions) sessions (\(emptySessions) empty), \(turns) turns incl. subagents",
+                "  tool uses \(toolUses), without result \(toolUsesWithoutResult), orphan results \(orphanResults)",
+                "  subagents \(subagents), completions folded \(completions), unmatched task events \(taskEvents)",
+                "  compactions \(compactions) (no summary \(compactionsWithoutSummary)), slash \(slashCommands) (with output \(slashWithOutput)), stray command output \(commandOutputNotices)",
+                "  thinking \(thinking) (empty \(emptyThinking)), images \(images), interrupted \(interrupted), api errors \(apiErrors), retries \(apiRetries)",
+                "  total \(total), slowest \(slowest) for \(slowestBytes / 1_000_000) MB",
+            ]
+        }
+    }
+
     struct Indexed {
         var projects: Int
         var sessions: [SessionSummary]

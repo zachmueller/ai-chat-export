@@ -63,25 +63,27 @@ The model is harness-agnostic and roughly follows the Anthropic content-block vo
 struct ProjectRef     { id, displayName (real cwd path), url, sessionCount, lastActivity }
 struct SessionSummary { id, projectID, fileURL, title?, firstPrompt?, cwd?, startedAt,
                         updatedAt, fileSize, hasSubagents }   // + displayTitle, matches(query)
-struct Conversation   { id, title, project, startedAt, updatedAt, models: [String],
+struct Conversation   { id, title, cwd?, startedAt?, updatedAt?, models: [String],
                         gitBranch?, totalCostUSD?, turns: [Turn] }
 struct Turn           { id, role (.user | .assistant | .system), timestamp, model?, blocks: [Block] }
 enum Block {
-    case text(String)                    // markdown
-    case thinking(String, durationMs: Int?)
+    case text(String)                    // markdown (plain text inside tool results)
+    case thinking(String, durationMs: Int?)   // text is often empty
     case image(ImageData)                // mediaType + bytes
-    case toolUse(id, name, inputJSON)
-    case toolResult(toolUseID, content: [Block], isError: Bool, subagent: Conversation?,
-                    completion: TaskCompletion?)   // async/background result, folded in
+    case toolUse(ToolUse)                // { id, name, input: JSONValue, result: ToolResult? }
+    case toolResult(ToolResult)          // only for results whose call isn't in the conversation
     case slashCommand(name: String, args: String, output: String?)
-    case compaction(summary: String)     // marker plus collapsed summary
-    case notice(kind, String)            // e.g. api_error, interrupted, task_event
+    case compaction(summary: String?, trigger: String?)
+    case notice(NoticeKind, String)      // apiError, apiRetry, interrupted, taskEvent, commandOutput
 }
-struct TaskCompletion { status: String?, summary: String, result: String? }
+struct ToolResult     { toolUseID, content: [Block], isError, subagent: Subagent?,
+                        completions: [TaskCompletion] }
+struct Subagent       { agentID, agentType?, description?, conversation: Conversation }
+struct TaskCompletion { taskID?, status?, summary?, result?, timestamp? }
 ```
 
-Tool results are attached under their `toolUse` when rendering, matched by id. In the transcript
-they arrive in the next user record.
+The parser attaches each tool result to its `toolUse`, matched by id (rule 5), so the renderer
+never has to pair them.
 
 ## Claude Code transcript format (observed November 2026)
 
@@ -114,13 +116,15 @@ Each line is a JSON object with `type`. Records seen so far:
 | `type` | Use |
 |---|---|
 | `user` | Keep. A human prompt (`text`, `image` blocks) or tool results (`tool_result` blocks). `message.content` can be a **string or an array**. |
-| `assistant` | Keep. Holds **exactly one content block per record** (`text`, `thinking`, or `tool_use`). Regroup by `message.id`. |
-| `system` | Partly keep. `subtype: compact_boundary` gives a compaction marker, `api_error` gives an optional notice, others (e.g. `informational`) are dropped. |
+| `assistant` | Keep. Holds **one content block per record** (`text`, `thinking`, or `tool_use`; 4 of 25,000 records had more). Regroup by `message.id`. |
+| `system` | Partly keep. `subtype: compact_boundary` gives a compaction marker, `api_error` gives a retry notice, others (e.g. `informational`) are dropped. |
+| `attachment` | Drop from output, but **keep for the walk**: attachments sit inside the `parentUuid` chain. |
 | `ai-title` | Metadata. `aiTitle` gets rewritten during a session, so **the last one wins**. |
 | `custom-title` | Metadata. `customTitle`, set when the user renames the session. **Wins over `ai-title`**; the last one wins. |
 | `last-prompt` | Metadata. `lastPrompt`, `leafUuid`. |
-| `cost-state` | Metadata. `totalCostUSD`, durations, lines added/removed. |
-| `attachment`, `api-request`, `api-request-blob`, `api-request-shape`, `atis-latch`, `tools-used`, `queue-operation`, `file-history-snapshot`, `file-history-delta`, `mode` | Drop. These are noise. |
+| `cost-state` | Metadata. `totalCostUSD`, `modelUsage`, durations, lines added/removed. |
+| `api-request`, `api-request-blob`, `api-request-shape` | Drop without decoding. They have no `uuid`, and they're about 20% of all bytes. |
+| `atis-latch`, `tools-used`, `queue-operation`, `file-history-snapshot`, `file-history-delta`, `mode` | Drop. These are noise. |
 
 `compact_boundary` records carry `logicalParentUuid` (confirmed) and `compactMetadata`
 (`trigger`, `preTokens`, `postTokens`, `durationMs`, …). In one observed case the
@@ -143,46 +147,86 @@ Some `user` records aren't typed by the human. Their text starts with a wrapper 
 `tool_use.id` that launched the task. For async agents, `task-id` equals the agent's `agentId`.
 Notifications with `event` and no `tool-use-id` are standalone events.
 
-Useful fields on `user`/`assistant` records: `uuid`, `parentUuid`, `isSidechain`, `isMeta`,
-`timestamp`, `cwd`, `gitBranch`, `sessionId`, `agentId` (subagents), `message.model`,
-`message.id`, `message.usage`, `thinkingDurationMs`, `toolUseResult` (structured tool output; for
-the Agent tool it includes `agentId`).
+### Record details
+
+- **Common fields** on `user`, `assistant`, `system`, and `attachment` records: `uuid`,
+  `parentUuid`, `isSidechain`, `timestamp`, `cwd`, `gitBranch`, `sessionId`, `version`.
+- **`assistant`.** `message.id`, `message.model`, `message.usage`, `requestId`, and
+  `apiBlockIndex` (the block's position in the API message). `thinkingDurationMs` is on records
+  with a thinking block. **The same block can be written twice**: identical content, the same
+  `requestId`, and the same `apiBlockIndex` (469 cases). Only those repeats put the file order out
+  of block order. `isApiErrorMessage: true` with `message.model: "<synthetic>"` is an error that
+  the harness showed as an assistant message.
+- **Thinking text is usually empty.** About 75% of thinking blocks have only a `signature`, so the
+  only information is the duration.
+- **`user`.** `isMeta`, `origin` (on task notifications), `sourceToolAssistantUUID` (on tool
+  results), and `toolUseResult` (structured tool output; for the Agent tool it has `agentId`,
+  `isAsync`, and `status`). `isCompactSummary: true` (with `isVisibleInTranscriptOnly`) marks the
+  continuation summary after a compaction.
+- **`tool_result.content`** is a string or an array of `text`, `image`, and `tool_reference`
+  (`tool_name`) items. `is_error` marks failures.
+- **`system` `api_error`** has `error` (`message`, `status`, …), `retryAttempt`, `maxRetries`,
+  and `retryInMs`.
+- **Parallel tool calls branch.** Each `tool_result` hangs off its own `tool_use` record, so
+  results of parallel calls are siblings, and the walk only passes through one of them (1,742
+  results were off the path). Pairing must be by id, not by chain position.
+- **Repeated uuids.** One resumed session rewrote 922 earlier records with the same `uuid`, but
+  with a different `cwd` and `slug`. The first occurrence is the original.
+- **Subagent files** are all `isSidechain: true` and chain to their own root. `meta.json` has
+  `agentType`, `description`, `toolUseId`, `model`, `isFork`, and `spawnDepth`. A forked agent's
+  transcript can contain the call that launched it.
 
 ### Parsing rules
 
-1. **Filtering.** Drop the noise types above. Drop `user` records with `isMeta: true`. Remove
-   `<system-reminder>…</system-reminder>` spans and other harness-injected wrappers from user text.
-   If nothing is left, drop the record. Keep the list of stripped tags in one place so it's easy to
-   extend.
+1. **Filtering.** Skip `api-request*` lines by checking their first 200 bytes, without decoding
+   them. Drop the other noise types after decoding. Drop `user` records with `isMeta: true`.
+   Remove `<system-reminder>` and other injected spans from user text and tool output
+   (`HarnessMarkup`, the one list of injected tags). If nothing is left, drop the record.
 2. **Branching.** Records form a tree through `parentUuid`, because rewinds and retries create
-   siblings. Build `uuid → record` and pick the leaf: the last `user`/`assistant` record in the file
-   with `isSidechain == false`. Walk `parentUuid` back to the root and reverse. That gives the
-   conversation as it ended. Abandoned branches are left out in v1.
-3. **Compaction.** A `compact_boundary` restarts the chain. If the walk reaches it, continue through
-   its `logicalParentUuid` so history before the compaction is kept. Render a compaction marker. The following synthetic
-   `user` message ("This session is being continued from a previous conversation…") becomes the
-   marker's collapsed summary, not a user turn.
-4. **Regrouping.** Merge consecutive `assistant` records that share `message.id` into one assistant
-   turn, keeping block order. Consecutive assistant turns (separate API calls in one agentic loop)
-   stay separate turns but can share a visual group.
-5. **Tool pairing.** Match `tool_result.tool_use_id` to the earlier `tool_use.id`. A `tool_result`
-   with no match is rendered on its own instead of dropped.
-6. **Subagents.** When a tool result's `toolUseResult.agentId` is present and
-   `subagents/agent-<agentId>.jsonl` exists, parse it with the same pipeline (no branch walk is
-   needed, since its records chain on their own). Attach it to that tool result. Use
-   `meta.json`'s `agentType` as the label (`meta.json` also has `toolUseId`, `description`, and
-   `model`). Most agents are launched async: the tool result has `isAsync: true` and
-   `status: "async_launched"`, so the final answer comes from rule 6b.
+   siblings. Build `uuid → record` from every record that has a `uuid`, including attachments and
+   system records, keeping the **first occurrence** of a repeated uuid. The leaf is the last
+   `user`/`assistant` record of the thread. Walk `parentUuid` back to the root and reverse. That
+   gives the conversation as it ended. Abandoned branches are left out in v1.
+3. **Compaction.** A `compact_boundary` has no `parentUuid`. The walk continues through its
+   `logicalParentUuid`, so history before the compaction is kept. The boundary becomes a
+   `.compaction` marker with `compactMetadata.trigger`. The next `isCompactSummary` user record
+   becomes the marker's summary, not a user turn.
+4. **Regrouping.** At the first path record of a `message.id`, collect **every** record of that
+   message in the file, including blocks that branched off the path. Drop repeats of an
+   `apiBlockIndex`, sort by it, and emit one assistant turn. Later path records of the same message
+   are skipped. Separate API calls stay separate turns.
+5. **Tool pairing.** Index every `tool_result` in the thread by `tool_use_id` (first occurrence
+   wins) and attach it to its `tool_use`, wherever either sits in the tree. A result on the path
+   whose call isn't in the conversation becomes a standalone `.toolResult`. A call with no result
+   anywhere (interrupted or still pending) has none.
+6. **Subagents.** Find the agent id from the result's `toolUseResult.agentId`, or else from a
+   `meta.json` whose `toolUseId` is this call. If `subagents/agent-<id>.jsonl` exists, parse it
+   with the same pipeline, taking every record as the agent's thread. Attach it with `meta.json`'s
+   `agentType` (the label) and `description` (the title). Nesting is capped at 3 levels, and an
+   agent is never attached inside itself or an ancestor, which prevents a fork from nesting itself.
+   Most agents are launched async (`isAsync: true`, `status: "async_launched"`), so the final
+   answer comes from rule 6b.
    - **6b. Task notifications.** Parse `<task-notification>` messages. If `tool-use-id` matches a
-     tool call in the conversation, fold the notification into that call's tool result as its
-     `completion` (status, summary, result) and drop it from the timeline. This covers async
-     agents and background Bash alike. A notification that doesn't match becomes a collapsed
-     `.notice(task_event)` at its place in the timeline. It's always shown, because the next
-     assistant turn usually responds to it.
+     tool call in the conversation, append the notification to that call's result as a
+     `TaskCompletion` (status, summary, result) and drop it from the timeline. This covers async
+     agents and background Bash alike; one call can get several. A notification that doesn't
+     match becomes a `.notice(taskEvent)` at its place in the timeline.
    - **6c. Slash commands.** A `<command-name>` message becomes a `.slashCommand` in a user turn.
-     A following `<local-command-stdout>` message becomes its `output`.
-7. **Robustness.** A malformed line is logged and skipped. A missing parent ends the walk at that
-   point.
+     A `<local-command-stdout>` right after it becomes its `output`. Stray output becomes a
+     `.notice(commandOutput)`.
+7. **Notices.** `[Request interrupted by user…]` text becomes `.notice(interrupted)`. An
+   `isApiErrorMessage` assistant record becomes `.notice(apiError)`, and a `system` `api_error`
+   becomes `.notice(apiRetry)`. Notices go in `.system` turns.
+8. **Metadata.** `cwd` is the first on the path, and `gitBranch` the last. `startedAt` and
+   `updatedAt` are the first and last path timestamps. `models` lists models in order of first
+   use, excluding `<synthetic>`. Cost is the last `cost-state`'s `totalCostUSD`. The title is the
+   custom title, else the AI title, else the first prompt shortened.
+9. **Robustness.** A malformed line is skipped. A missing parent or a cycle ends the walk at that
+   point. Unknown record types, block types, and fields are ignored.
+
+**Measured** on 164 real sessions: all 164 parse in 2.6 s total, and the slowest (11 MB) takes
+0.13 s. Of 13,522 tool calls, 44 have no result and none are orphaned. 78 notifications fold into
+calls, and 102 are standalone events. All 31 subagent files attach.
 
 ### Cheap session indexing (for the list and search)
 
@@ -241,8 +285,10 @@ filtered in memory as the user types.
     (this is an option).
   - Subagent results get a nested collapsible section labeled with the agent type, containing the
     rendered subagent transcript.
-  - A tool call with a folded `completion` shows the final status and result in its body, after
+  - A tool call with folded `completions` shows each one's status and result in its body, after
     the launch result. For async agents, this is the agent's final answer.
+  - Thinking with empty text (the usual case) renders as a one-line "Thought for Ns" with nothing
+    to expand.
   - Slash commands render as a compact monospace `/name args` line in the user turn, with any
     local output in a collapsed `<details>`.
   - Compaction gets a divider plus a collapsible summary.
@@ -319,7 +365,8 @@ The app remembers the last-used options with `@AppStorage`.
 ## Testing
 
 - Core logic is unit-tested with `swift test`.
-- Fixtures live in `Tests/ChatExportCoreTests/Fixtures/claude-code/`. Each is a small JSONL file
+- Fixtures live in `Tests/ChatExportCoreTests/Fixtures/claude-code/`: `index/` is a fake projects
+  root for indexing, and `parse/` has one file per parsing rule. Each is a small JSONL file
   covering one behavior: basic turn, string vs. array content, multi-block assistant regroup, tool
   pairing, rewind branch, compaction (including an unresolvable `logicalParentUuid`), subagent,
   async agent with a matching task-notification, unmatched task event, slash command with local
@@ -353,4 +400,7 @@ The app remembers the last-used options with `@AppStorage`.
 | 2026-11-23 | `custom-title` beats `ai-title` | A title the user set by renaming the session reflects their intent. |
 | 2026-11-23 | Index with a memory map: head lines until found, `memmem` token search for titles, reverse lines for `updatedAt`. No fixed 64 KB head or tail. | Real first prompts sit as deep as 1.1 MB, and a `custom-title` anywhere must win. The token search covers the whole file cheaply (0.22 s cold for 386 MB). |
 | 2026-11-23 | A slash command is the fallback first prompt | Some sessions contain only slash commands, and `/name args` still identifies them. |
+| 2026-11-23 | Pair tool results by id across the whole file, and collect a message's blocks by `message.id` across the whole file | Parallel tool calls branch the tree, and a single walk from the leaf dropped 1,742 results and 160 blocks. |
+| 2026-11-23 | The tool result lives inside `ToolUse`, and `completions` is a list | The renderer gets pairs ready-made. One call got 3 notifications. |
+| 2026-11-23 | Never attach a subagent inside itself or an ancestor | A forked agent's transcript contains its own launching call, which nested it 3 levels deep. |
 | 2026-11-23 | Explicit `-plugin-path` for Swift Testing macros in the test target | Works around intermittent plugin lookup failures when only Command Line Tools are installed. |

@@ -37,22 +37,25 @@ off as they land, and add new items as they come up.
 
 ## Phase 2: Transcript parsing (core)
 
-- [ ] Streaming JSONL reader that tolerates malformed lines and ignores unknown types and fields.
-- [ ] Noise filtering: drop record types, `isMeta`, and `<system-reminder>` and other injected
+- [x] Streaming JSONL reader that tolerates malformed lines and ignores unknown types and fields.
+- [x] Noise filtering: drop record types, `isMeta`, and `<system-reminder>` and other injected
       wrappers.
-- [ ] Branch resolution: find the leaf and walk `parentUuid` to the root.
-- [ ] Compaction: walk across `compact_boundary` and turn the continuation summary into a
+- [x] Branch resolution: find the leaf and walk `parentUuid` to the root.
+- [x] Compaction: walk across `compact_boundary` and turn the continuation summary into a
       `.compaction` block.
-- [ ] Regroup assistant records by `message.id` into turns.
-- [ ] Pair tool uses with tool results.
-- [ ] Load subagent transcripts (`subagents/agent-<id>.jsonl` plus `meta.json`) and attach them
+- [x] Regroup assistant records by `message.id` into turns.
+- [x] Pair tool uses with tool results.
+- [x] Load subagent transcripts (`subagents/agent-<id>.jsonl` plus `meta.json`) and attach them
       to their tool result.
-- [ ] Parse `<task-notification>` messages. Fold matched ones (by `tool-use-id`) into the
-      launching tool result as `completion`. Turn unmatched ones into `.notice(task_event)`.
-- [ ] Parse slash commands (`<command-name>`/`<command-args>`) into `.slashCommand`, attaching
+- [x] Parse `<task-notification>` messages. Fold matched ones (by `tool-use-id`) into the
+      launching tool result's `completions`. Turn unmatched ones into `.notice(taskEvent)`.
+- [x] Parse slash commands (`<command-name>`/`<command-args>`) into `.slashCommand`, attaching
       the following `<local-command-stdout>` as output. Strip `<local-command-caveat>`.
-- [ ] Conversation metadata: models, git branch, cost (`cost-state`), time range.
-- [ ] Fixture tests for each rule in DESIGN.md "Parsing rules".
+- [x] Conversation metadata: models, git branch, cost (`cost-state`), time range.
+- [x] Fixture tests for each rule in DESIGN.md "Parsing rules", plus an opt-in real-data parse
+      of every session (counts only).
+- [x] Found in real data and handled: parallel tool results off the path, repeated blocks and
+      uuids, blocks of one message on different branches, and a forked agent nesting itself.
 
 ## Phase 3: HTML rendering (core)
 
