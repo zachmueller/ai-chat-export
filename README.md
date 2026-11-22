@@ -33,7 +33,7 @@ Apple's Command Line Tools. Xcode isn't required.
 
 ```bash
 xcode-select --install          # skip if you already have Swift (`swift --version`)
-git clone <this repo's URL> ai-chat-export
+git clone https://github.com/zachmueller/ai-chat-export.git
 cd ai-chat-export
 scripts/install.sh
 ```
