@@ -659,10 +659,20 @@ cache.
 
 - **Location.** Summaries are cached in `$XDG_CACHE_HOME/ai-chat-export/session-index.json`,
   which defaults to `~/.cache/...` on both platforms.
-- **Key.** Each entry is keyed by `(store, path, mtime, size)`.
+- **Layout.** One file serves every store:
+  `{formatVersion, entries: {<store>: {<path>: {mtimeMs, size, summary}}}}`. An entry is used only
+  when its mtime and size still match.
 - **Format version.** The file carries a `formatVersion`. Bump it whenever indexing logic
   changes.
-- **Cleanup.** Entries for deleted sessions are pruned. A corrupt cache file is ignored.
+- **Cleanup and saving.** Each store prunes only its own deleted sessions. Saving re-reads the
+  file and writes back only the stores that changed, so two stores in one process don't
+  overwrite each other. A corrupt file, or an entry with the wrong shape, counts as a miss.
+- **Only Claude Code uses the cache.** The Kiro stores read their own index files, which are
+  already cheap.
+
+**Measured in TypeScript** on 175 real Claude Code sessions: parsing and rendering all of them
+takes 2.2 s, about the same as the Python engine. The largest session (19.8 MB) exports in
+0.06 s.
 
 Parsed conversations aren't cached. Each search parses again, and a few seconds is fine for this
 workflow.
@@ -1388,3 +1398,10 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | Keep the `cwd` and workspace repo filter, even for sessions started outside the repo | Cheap. Those sessions are still found by searching without `repo_path`. |
 | 2026-11-27 | Fixtures get their absolute paths rewritten in place | They keep their coverage and lose private paths. |
 | 2026-11-27 | Index cache under `$XDG_CACHE_HOME/ai-chat-export/` on both platforms | One rule for macOS and Linux. Supersedes `~/Library/Caches`. |
+| 2026-11-27 | The source API is synchronous, and `LoadedFile` reads each file into one buffer | The CLI and the stdio MCP server handle one request at a time, and the port from Python stays direct. The title search touches the whole file anyway. |
+| 2026-11-27 | `out_dir` is a parent directory. Each session entry carries its file's `sha256`, and `bundle_digest` hashes the canonical manifest. | Several previews can share a parent. A publisher in any language can verify a bundle with a standard hash and sorted-key JSON, without a custom scheme. |
+| 2026-11-27 | Kiro v3: a failed or denied edit writes nothing, unlike the Python engine | DESIGN.md already required it, but the Python only did it for Kiro CLI v2. |
+| 2026-11-27 | Ids from transcripts must pass `isSafeId` before they become part of a file name (Claude Code agent ids, Kiro subagent ids) | A crafted id such as `../x` could otherwise open a file outside the session folder. |
+| 2026-11-27 | Behavior parity where JavaScript differs from Python: CPython-compatible base64 decoding, `posixpath.normpath`, Unicode-aware word boundaries in scrub rules, and Python's half-to-even rounding in the renderer | Redaction counts, placeholders, and paths then match the reference engine exactly, so the real-data comparison stays meaningful. |
+| 2026-11-27 | Kiro CLI v2 displays as "Kiro CLI (v2)" | The CLI's v3 engine writes the `kiro-v3` format, so "Kiro CLI" alone would mislabel those sessions' sibling format. |
+| 2026-11-27 | The parity check (`CHAT_EXPORT_PARITY=1`) stays until the Python engine is retired | All 180 local sessions match today. Keeping the check is cheap, and it catches drift if either engine changes. |

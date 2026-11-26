@@ -65,8 +65,12 @@ node dist/bin.js version   # run the built CLI
   That includes assertion failure messages, which print the values they compare.
 - **Goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` rewrites `test/expected/*.html`. Review the
   diff before committing.
-- **Parity.** During Phase 2, `CHAT_EXPORT_PARITY=1` compares against the Python reference
-  engine. Its path comes from an environment variable and never goes in the repo.
+- **Parity.** `CHAT_EXPORT_PARITY=1 CHAT_EXPORT_REFERENCE=<engine src dir>
+  [CHAT_EXPORT_REFERENCE_PYTHON=<python>] npx vitest run test/parity.test.ts` compares every local
+  session against the Python reference engine, by counts and hashes only. The paths come from
+  the environment and never go in the repo. Ask the user for them.
+- **Seeing the counts.** Add `--disableConsoleIntercept` to the Vitest command to see what the
+  opt-in runs print.
 - **Prettier** skips Markdown, fixtures, and goldens on purpose. Docs are wrapped by hand at 100
   columns.
 

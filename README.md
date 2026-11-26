@@ -13,9 +13,12 @@ readable without JavaScript. Credentials are scrubbed before rendering.
 **Under construction.** This is the TypeScript rewrite. It has three parts: a core library, a
 JSON-printing CLI, and an MCP server.
 
-- Phase 1, the scaffold, is done.
-- Search, export, and the MCP server come in the phases listed in
-  [docs/ROADMAP.md](docs/ROADMAP.md). Until then, the CLI only answers `version` and `help`.
+- The core is ported: the Claude Code and Kiro parsers, credential scrubbing, the HTML renderer,
+  and preview bundles.
+- The CLI can already export sessions to a preview bundle (`ai-chat-export export REF ...`) and
+  smoke-test every local session (`ai-chat-export smoke`).
+- Configuration, search, and the MCP server come in the phases listed in
+  [docs/ROADMAP.md](docs/ROADMAP.md).
 
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 

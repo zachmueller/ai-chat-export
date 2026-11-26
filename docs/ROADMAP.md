@@ -48,37 +48,57 @@ The phased plan for the TypeScript MCP server. The design for each item is in
 
 ## Phase 2: port the core
 
-The Python engine is the reference. Port each module together with its tests.
+The Python engine is the reference. Each module was ported together with its tests.
 
-- [ ] `model.ts` and `describe.ts`: types, discriminated unions on `kind`, and walk helpers
-      (`iterBlocks`, `iterToolUses`, `filesWritten`, `userTurnCount`).
-- [ ] `sources/base.ts`: the `TranscriptSource` interface, the registry, ref lookup (with
-      ambiguity errors), JSONL line reading (skip and count malformed lines), and chunked
-      head/tail reads.
-- [ ] `sources/claude-markup.ts` and `sources/claude-code.ts`: parsing rules 1–9, the cheap
-      index, and the index cache under `$XDG_CACHE_HOME/ai-chat-export/`.
-- [ ] `sources/kiro-v3.ts` and `sources/kiro-cli-v2.ts`.
-- [ ] `scrub.ts`: the built-in rules with generic names.
-- [ ] `render/`:
+- [x] `model.ts` and `describe.ts`: types, discriminated unions on `kind`, constructors, and
+      walk helpers (`iterBlocks`, `iterToolUses`, `filesWritten`, `userTurnCount`).
+- [x] `sources/base.ts`, `json.ts`, and `common.ts`:
+  - the synchronous `TranscriptSource` interface
+  - ref lookup, with ambiguity errors
+  - JSONL reading that skips and counts malformed lines
+  - `LoadedFile` for the cheap index
+  - JSON narrowing helpers
+  - CPython-compatible `b64decode` and `normpath`
+  - `isSafeId` for ids that become file names
+- [x] `sources/claude-markup.ts` and `sources/claude-code.ts`:
+  - parsing rules 1–9
+  - the cheap index
+  - the index cache in `$XDG_CACHE_HOME/ai-chat-export/`, one file shared by every store
+- [x] `sources/kiro-v3.ts` and `sources/kiro-cli-v2.ts`.
+- [x] `sources/registry.ts`: the default stores.
+- [x] `scrub.ts`: built-in rules with generic names, and an injectable rule list.
+- [x] `render/`:
   - `markdown.ts` on `markdown-it`
   - the user-first view in `html.ts`
   - `styles.ts`, `tool-summary.ts`, and `check.ts`
-  - the 2 MB image cap
-- [ ] `export.ts`: a local bundle with `manifest.json` (format version 2), file names, and
-      `bundle_digest`. No storage location, remote manifest, or merging.
-- [ ] CLI: `export` and `smoke`.
-- [ ] Clean-room review:
-  - grep everything that crosses over for internal hostnames, bucket names, tool names, team
-    names, absolute workspace paths, and personal identifiers
-  - rewrite absolute paths in fixtures
-  - copy files, never history
-- [ ] Fixture parity: every Python fixture test has a TypeScript equivalent, and every Swift
-      parsing-rule fixture has an equivalent.
-- [ ] New goldens, reviewed by hand. Escaping and `check.ts` tests.
-- [ ] `CHAT_EXPORT_PARITY=1` real-data comparison: counts only, with the engine path from an
-      environment variable.
-- [ ] Real-data run (`CHAT_EXPORT_REAL_DATA=1`) passes on this machine's Claude Code and Kiro
-      stores.
+  - the 2 MB cap and the image type allow-list
+- [x] `export.ts`:
+  - an atomic preview bundle with `manifest.json` (format 2)
+  - a per-file `sha256` and `bundle_digest`
+  - `verifyBundle`
+  - no storage location, remote manifest, or merging
+- [x] CLI: `export` and `smoke`.
+- [x] Clean-room review:
+  - fixtures copied with absolute paths and private names rewritten
+  - Python comments not carried over
+  - copied files only, never history
+  - a final `git grep` sweep
+- [x] Fixture parity: every Python fixture test is ported with the same expectations (Claude Code
+      29, Kiro v3 21, Kiro CLI v2 7, scrub, and render). The Swift parsing-rule fixtures are all
+      among them.
+- [x] Goldens regenerated and reviewed. They match the Python goldens byte for byte, except:
+  - the generator name
+  - a CSS comment
+  - the `<time datetime>` format
+- [x] Escaping and `check.ts` tests.
+- [x] `CHAT_EXPORT_PARITY=1` real-data comparison: 180 of 180 local sessions match, and a planted
+      difference was caught.
+- [x] Real-data run (`CHAT_EXPORT_REAL_DATA=1`) on this machine's stores (2026-11-27):
+  - Claude Code: 175 sessions, 13,915 tool calls, no failures, no unsafe HTML, no unknown types,
+    no user text starting with a tag. Parsing and rendering everything takes 2.2 s, and the
+    largest session (19.8 MB) exports in 0.06 s.
+  - Kiro v3: 3 sessions. Kiro CLI v2: 2 sessions. Both clean.
+- [ ] Delete `test/parity.test.ts` and `test/parity/` once the Python engine is retired.
 
 ## Phase 3: stores and configuration
 
