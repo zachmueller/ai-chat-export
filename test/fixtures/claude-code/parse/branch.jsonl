@@ -1,0 +1,8 @@
+{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"2026-11-15T10:00:00.000Z","cwd":"/tmp/demo","sessionId":"s","message":{"role":"user","content":"First question"}}
+{"type":"assistant","uuid":"a1","parentUuid":"u1","isSidechain":false,"timestamp":"2026-11-15T10:00:01.000Z","cwd":"/tmp/demo","apiBlockIndex":0,"message":{"id":"msg_1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Answer one"}]}}
+{"type":"user","uuid":"u2","parentUuid":"a1","isSidechain":false,"timestamp":"2026-11-15T10:01:00.000Z","cwd":"/tmp/demo","sessionId":"s","message":{"role":"user","content":"Original follow-up"}}
+{"type":"assistant","uuid":"a2","parentUuid":"u2","isSidechain":false,"timestamp":"2026-11-15T10:01:01.000Z","cwd":"/tmp/demo","apiBlockIndex":0,"message":{"id":"msg_2","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Abandoned answer"}]}}
+{"type":"user","uuid":"u3","parentUuid":"a1","isSidechain":false,"timestamp":"2026-11-15T10:02:00.000Z","cwd":"/tmp/demo","sessionId":"s","message":{"role":"user","content":"Edited follow-up"}}
+{"type":"assistant","uuid":"a3","parentUuid":"u3","isSidechain":false,"timestamp":"2026-11-15T10:02:01.000Z","cwd":"/tmp/demo","apiBlockIndex":0,"message":{"id":"msg_3","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Final answer"}]}}
+{"type":"attachment","uuid":"at1","parentUuid":"a3","isSidechain":false,"timestamp":"2026-11-15T10:02:02.000Z","attachment":{"type":"todo"}}
+{"type":"last-prompt","lastPrompt":"Edited follow-up","leafUuid":"a3"}

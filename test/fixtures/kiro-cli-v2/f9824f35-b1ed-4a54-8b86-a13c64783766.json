@@ -1,0 +1,27 @@
+{
+ "session_id": "f9824f35-b1ed-4a54-8b86-a13c64783766",
+ "cwd": "/home/user/project",
+ "created_at": "2026-11-26T07:19:00.614437Z",
+ "updated_at": "2026-11-26T07:19:22.932368Z",
+ "title": "Run: python3 -c 'from calc import mean; print(mean([]))' and explain the error in one sentence.",
+ "session_created_reason": "subagent",
+ "session_state": {
+  "version": "v1",
+  "conversation_metadata": {},
+  "rts_model_state": {
+   "conversation_id": "f9824f35-b1ed-4a54-8b86-a13c64783766",
+   "model_info": {
+    "model_name": "auto",
+    "description": "Models chosen by task for optimal usage and consistent quality",
+    "model_id": "auto",
+    "context_window_tokens": 1000000,
+    "rate_multiplier": 1.0,
+    "rate_unit": "Credit"
+   },
+   "context_usage_percentage": 7.9512
+  },
+  "permissions": {},
+  "agent_name": "kiro_default",
+  "goal": null
+ }
+}

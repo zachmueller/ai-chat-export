@@ -1,0 +1,4 @@
+{"type":"user","uuid":"u0","timestamp":
+{"type":"future-record-type","someNewField":{"nested":true},"timestamp":"2026-11-06T06:00:00.000Z"}
+not json at all
+{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"2026-11-06T06:00:01.000Z","cwd":"/tmp/demo-app","sessionId":"a6-malformed","unknownField":42,"message":{"role":"user","content":"Survives bad lines"}}

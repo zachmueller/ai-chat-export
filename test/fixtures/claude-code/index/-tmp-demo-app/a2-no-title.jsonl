@@ -1,0 +1,2 @@
+{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"2026-11-02T09:00:00Z","cwd":"/tmp/demo-app","sessionId":"a2-no-title","message":{"role":"user","content":"  Fix the build\n\nIt fails on CI  "}}
+{"type":"assistant","uuid":"a1","parentUuid":"u1","isSidechain":false,"timestamp":"2026-11-02T09:00:04Z","cwd":"/tmp/demo-app","message":{"id":"msg_1","role":"assistant","content":[{"type":"text","text":"Titles live in records like {\"type\":\"ai-title\",\"aiTitle\":\"not a title\"}."}]}}

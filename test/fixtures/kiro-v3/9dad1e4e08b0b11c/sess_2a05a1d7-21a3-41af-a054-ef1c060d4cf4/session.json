@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0.0",
+  "dataModelVersion": 1,
+  "id": "sess_2a05a1d7-21a3-41af-a054-ef1c060d4cf4",
+  "title": "Explain add() Function In calc.py",
+  "agentMode": "vibe",
+  "workspacePaths": [
+    "/home/user/project"
+  ],
+  "rootPaths": [
+    "/home/user/project"
+  ],
+  "createdAt": "2026-11-26T07:21:06.196Z",
+  "lastModifiedAt": "2026-11-26T07:21:45.530Z",
+  "modelId": "auto",
+  "workflowLaunch": "when-asked",
+  "contextSnapshotModelDisplay": {
+    "modelId": "auto",
+    "display": "Auto (model selected dynamically on the server)"
+  },
+  "semanticReviewEnabled": true,
+  "disableAutoCompaction": false,
+  "ftaEnabled": false,
+  "workflowsEnabled": false,
+  "universalBackgroundTool": true,
+  "autoMoveToBackground": true,
+  "specPlanEnabled": false,
+  "specWorkflow": "quick",
+  "specSkipClarificationEnabled": true,
+  "memoryConfig": {
+    "mode": "read_write",
+    "reflection": true
+  },
+  "memoryConfigSource": "explicit",
+  "memoryToolProfile": "legacy",
+  "cloudLearnings": "off",
+  "status": "idle",
+  "_meta": {
+    "kiro": {
+      "settings": {
+        "memory": {
+          "mode": "read_write",
+          "reflection": true
+        },
+        "workflows": {
+          "enabled": false
+        },
+        "goal": {
+          "enabled": false
+        },
+        "universalBackgroundTool": {
+          "enabled": true,
+          "autoMoveToBackground": true
+        }
+      },
+      "nonInteractive": true
+    }
+  }
+}

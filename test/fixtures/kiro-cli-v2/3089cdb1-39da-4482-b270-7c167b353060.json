@@ -1,0 +1,27 @@
+{
+ "session_id": "3089cdb1-39da-4482-b270-7c167b353060",
+ "cwd": "/home/user/project",
+ "created_at": "2026-11-26T07:17:50.441877Z",
+ "updated_at": "2026-11-26T07:18:25.997081Z",
+ "title": "Read calc.py and add a median(values) function that handles both odd and even lengths. Keep it short.",
+ "session_created_reason": "subagent",
+ "session_state": {
+  "version": "v1",
+  "conversation_metadata": {},
+  "rts_model_state": {
+   "conversation_id": "3089cdb1-39da-4482-b270-7c167b353060",
+   "model_info": {
+    "model_name": "auto",
+    "description": "Models chosen by task for optimal usage and consistent quality",
+    "model_id": "auto",
+    "context_window_tokens": 1000000,
+    "rate_multiplier": 1.0,
+    "rate_unit": "Credit"
+   },
+   "context_usage_percentage": 7.9428
+  },
+  "permissions": {},
+  "agent_name": "kiro_default",
+  "goal": null
+ }
+}

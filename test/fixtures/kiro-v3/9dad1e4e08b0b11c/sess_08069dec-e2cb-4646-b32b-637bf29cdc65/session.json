@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0.0",
+  "dataModelVersion": 1,
+  "id": "sess_08069dec-e2cb-4646-b32b-637bf29cdc65",
+  "title": "Deep Repository Analysis and Key Findings",
+  "agentMode": "vibe",
+  "workspacePaths": [
+    "/home/user/project"
+  ],
+  "rootPaths": [
+    "/home/user/project"
+  ],
+  "createdAt": "2026-11-26T07:26:46.069Z",
+  "lastModifiedAt": "2026-11-26T07:33:49.697Z",
+  "modelId": "auto",
+  "autopilot": false,
+  "workflowLaunch": "when-asked",
+  "contextSnapshotModelDisplay": {
+    "modelId": "auto",
+    "display": "Auto (model selected dynamically on the server)"
+  },
+  "semanticReviewEnabled": true,
+  "disableAutoCompaction": false,
+  "ftaEnabled": false,
+  "workflowsEnabled": false,
+  "specPlanEnabled": false,
+  "specWorkflow": "quick",
+  "specSkipClarificationEnabled": true,
+  "memoryConfig": {
+    "mode": "read_write",
+    "reflection": true
+  },
+  "memoryConfigSource": "legacy",
+  "memoryToolProfile": "legacy",
+  "cloudLearnings": "off",
+  "status": "idle",
+  "_meta": {
+    "kiro": {
+      "policyPreset": [
+        "edit-workspace"
+      ],
+      "shellType": "zsh",
+      "settings": {
+        "workflows": {
+          "enabled": false
+        },
+        "goal": {
+          "enabled": false
+        }
+      }
+    }
+  }
+}

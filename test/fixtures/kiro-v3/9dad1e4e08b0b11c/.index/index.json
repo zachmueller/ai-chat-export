@@ -1,0 +1,75 @@
+{
+ "schemaVersion": 3,
+ "walkedAtMs": 1795678005330,
+ "dirMtimeMs": 1795678006070,
+ "dirNamesHash": "284fe9103052baf7d1d383785200f1c76a83e2aa572611e965d719f44f1797aa",
+ "entries": [
+  {
+   "id": "sess_2a05a1d7-21a3-41af-a054-ef1c060d4cf4",
+   "title": "Explain add() Function In calc.py",
+   "agentMode": "vibe",
+   "createdAt": "2026-11-26T07:21:06.196Z",
+   "lastModifiedAt": "2026-11-26T07:21:45.530Z",
+   "workspacePaths": [
+    "/home/user/project"
+   ],
+   "rootPaths": [
+    "/home/user/project"
+   ],
+   "status": "idle",
+   "_meta": {
+    "kiro": {
+     "settings": {
+      "memory": {
+       "mode": "read_write",
+       "reflection": true
+      },
+      "workflows": {
+       "enabled": false
+      },
+      "goal": {
+       "enabled": false
+      },
+      "universalBackgroundTool": {
+       "enabled": true,
+       "autoMoveToBackground": true
+      }
+     },
+     "nonInteractive": true
+    }
+   },
+   "workflowsEnabled": false
+  },
+  {
+   "id": "sess_08069dec-e2cb-4646-b32b-637bf29cdc65",
+   "title": "Deep Repository Analysis and Key Findings",
+   "agentMode": "vibe",
+   "createdAt": "2026-11-26T07:26:46.069Z",
+   "lastModifiedAt": "2026-11-26T07:33:49.697Z",
+   "workspacePaths": [
+    "/home/user/project"
+   ],
+   "rootPaths": [
+    "/home/user/project"
+   ],
+   "status": "idle",
+   "_meta": {
+    "kiro": {
+     "policyPreset": [
+      "edit-workspace"
+     ],
+     "shellType": "zsh",
+     "settings": {
+      "workflows": {
+       "enabled": false
+      },
+      "goal": {
+       "enabled": false
+      }
+     }
+    }
+   },
+   "workflowsEnabled": false
+  }
+ ]
+}
