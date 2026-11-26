@@ -5,6 +5,7 @@ export * from './model.js';
 export * from './describe.js';
 export * from './sources/base.js';
 export * from './sources/json.js';
+export { ClaudeCodeSource } from './sources/claude-code.js';
 export { KiroV3Source } from './sources/kiro-v3.js';
 export { KiroCliV2Source } from './sources/kiro-cli-v2.js';
 export { BUILT_IN_RULES, scrub, Scrubber, type RedactionCounts, type ScrubRule } from './scrub.js';
@@ -16,3 +17,4 @@ export {
 } from './render/html.js';
 export { problems as htmlProblems } from './render/check.js';
 export * from './export.js';
+export { availableSources, defaultSources } from './sources/registry.js';
