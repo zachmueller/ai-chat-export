@@ -158,7 +158,7 @@ interface ToolUse {
   title?: string;                 // the harness's label for the call (Kiro); summary fallback
   input: JsonValue;
   result?: ToolResult;            // attached by the parser, so the renderer never pairs
-  approval?: 'accept' | 'reject' | 'no-answer';   // how a permission prompt was answered
+  approval?: string;              // how a permission prompt was answered: accept, reject, no answer
   filesWritten: string[];         // see below
 }
 interface ToolResult  { kind: 'toolResult'; toolUseId: string; content: Block[]; isError: boolean;

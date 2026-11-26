@@ -12,7 +12,7 @@ export const FORMATS: readonly Format[] = ['claude-code', 'kiro-v3', 'kiro-cli-v
 export const FORMAT_NAMES: Record<Format, string> = {
   'claude-code': 'Claude Code',
   'kiro-v3': 'Kiro',
-  'kiro-cli-v2': 'Kiro CLI',
+  'kiro-cli-v2': 'Kiro CLI (v2)',
 };
 
 export type Role = 'user' | 'assistant' | 'system';

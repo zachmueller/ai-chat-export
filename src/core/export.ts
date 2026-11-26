@@ -27,8 +27,11 @@ import {
   type Format,
   type SessionSummary,
 } from './model.js';
+import type { ChangeContext } from './render/html.js';
 import type { TranscriptSource } from './sources/base.js';
 import { VERSION } from './version.js';
+
+export type { ChangeContext };
 
 export const MANIFEST = 'manifest.json';
 export const FORMAT_VERSION = 2;
@@ -49,12 +52,6 @@ export interface ChangeInfo {
   commits: string[];
   /** Span of the commits' author times, for each session's overlap. */
   commitWindow?: [Date, Date];
-}
-
-/** What the renderer is told about the change, for the header's Change row. */
-export interface ChangeContext {
-  label?: string;
-  overlap?: [Date, Date];
 }
 
 /** The renderer and scrubber, injected so this module stays testable on its own. */
