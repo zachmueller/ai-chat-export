@@ -65,10 +65,6 @@ node dist/bin.js version   # run the built CLI
   That includes assertion failure messages, which print the values they compare.
 - **Goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` rewrites `test/expected/*.html`. Review the
   diff before committing.
-- **Parity.** `CHAT_EXPORT_PARITY=1 CHAT_EXPORT_REFERENCE=<engine src dir>
-  [CHAT_EXPORT_REFERENCE_PYTHON=<python>] npx vitest run test/parity.test.ts` compares every local
-  session against the Python reference engine, by counts and hashes only. The paths come from
-  the environment and never go in the repo. Ask the user for them.
 - **Seeing the counts.** Add `--disableConsoleIntercept` to the Vitest command to see what the
   opt-in runs print.
 - **Prettier** skips Markdown, fixtures, and goldens on purpose. Docs are wrapped by hand at 100
@@ -76,9 +72,9 @@ node dist/bin.js version   # run the built CLI
 
 ## Reference
 
-- **Python reference engine.** The core is ported from the author's Python engine, which lives
-  in a private workspace outside this repo. The user gives its path when it's needed. Its
-  behavior, not its bytes, is the target.
+- **Python reference engine.** The core was ported from the author's Python engine, which lives
+  in a private workspace outside this repo. Search (Phase 4) still ports from it. The user gives
+  its path when it's needed. Its behavior, not its bytes, is the target.
 - **Visual reference.** Notor's exporter, `/Volumes/workplace/notor/src/export/html-exporter.ts`,
   is the visual reference for the HTML. It's TypeScript, but port it rather than import it.
 - **Real transcripts.** These are in `~/.claude/projects/` and `~/.kiro/sessions/` for manual

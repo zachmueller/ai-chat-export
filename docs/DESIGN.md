@@ -13,8 +13,8 @@ The project is now a TypeScript package: a core library with a CLI and an MCP se
   - the Swift app, for Claude Code
   - a Python port by the same author, for Kiro, scrubbing, search, and the user-first view
 
-  The TypeScript core is ported from the Python engine, which serves as the reference until the
-  port matches it (see [Testing](#testing)).
+  The TypeScript core was ported from the Python engine. In Phase 2 it matched that engine on
+  every local session, by per-session counts and hashes.
 
 ## Goals and non-goals
 
@@ -1312,15 +1312,13 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
     failure messages, which print the values they compare.
   - Among the counts are "user text starting with a tag" and unknown record and payload types.
     These are canaries for format drift.
-- **Checks against the Python engine** run during the port (Phase 2):
+- **Checks against the Python engine** ran during the port (Phase 2):
   - Fixture parity: every Python fixture test has a TypeScript equivalent with the same
     expectations.
   - Behavior, not bytes: the goldens are new, since the markdown parser differs.
-  - `CHAT_EXPORT_PARITY=1` runs both engines over every local session and compares turn and
-    block counts, tool pairing, redaction counts, and search signals.
-    - It prints counts, plus session ids for mismatches.
-    - The engine's path comes from an environment variable and never appears in the repo.
-    - The test is deleted once the counts match.
+  - A one-off comparison ran both engines over all 180 local sessions. It compared turn and
+    block counts, tool pairing, redaction counts, and hashes of titles and paths, and they all
+    matched. The test was then deleted.
 
 ## Decision log
 
@@ -1404,4 +1402,4 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | Ids from transcripts must pass `isSafeId` before they become part of a file name (Claude Code agent ids, Kiro subagent ids) | A crafted id such as `../x` could otherwise open a file outside the session folder. |
 | 2026-11-27 | Behavior parity where JavaScript differs from Python: CPython-compatible base64 decoding, `posixpath.normpath`, Unicode-aware word boundaries in scrub rules, and Python's half-to-even rounding in the renderer | Redaction counts, placeholders, and paths then match the reference engine exactly, so the real-data comparison stays meaningful. |
 | 2026-11-27 | Kiro CLI v2 displays as "Kiro CLI (v2)" | The CLI's v3 engine writes the `kiro-v3` format, so "Kiro CLI" alone would mislabel those sessions' sibling format. |
-| 2026-11-27 | The parity check (`CHAT_EXPORT_PARITY=1`) stays until the Python engine is retired | All 180 local sessions match today. Keeping the check is cheap, and it catches drift if either engine changes. |
+| 2026-11-27 | Delete the parity check once all local sessions matched | All 180 matched. From here on, this repo's own fixtures and real-data run are the reference, not the Python engine. |

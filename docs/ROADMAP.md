@@ -98,7 +98,7 @@ The Python engine is the reference. Each module was ported together with its tes
     no user text starting with a tag. Parsing and rendering everything takes 2.2 s, and the
     largest session (19.8 MB) exports in 0.06 s.
   - Kiro v3: 3 sessions. Kiro CLI v2: 2 sessions. Both clean.
-- [ ] Delete `test/parity.test.ts` and `test/parity/` once the Python engine is retired.
+- [x] Parity check deleted once every local session matched.
 
 ## Phase 3: stores and configuration
 
