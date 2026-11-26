@@ -1,0 +1,394 @@
+// Bundles: session HTML files plus `manifest.json` (DESIGN.md "Export, delivery, and the bundle
+// contract"). `exportSessions` writes a preview bundle; delivery (Phase 5) moves a checked
+// preview into the configured pickup directory. Nothing here uploads.
+
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  imageCount,
+  iso,
+  refOf,
+  shortId,
+  userTurnCount,
+  type Conversation,
+  type Format,
+  type SessionSummary,
+} from './model.js';
+import type { TranscriptSource } from './sources/base.js';
+import { VERSION } from './version.js';
+
+export const MANIFEST = 'manifest.json';
+export const FORMAT_VERSION = 2;
+const PARTIAL_PREFIX = '.partial-';
+
+export class ExportError extends Error {
+  override name = 'ExportError';
+}
+
+/** The change a bundle belongs to. Phase 4's git code fills this in. */
+export interface ChangeInfo {
+  label?: string;
+  repo: string;
+  branch?: string;
+  base: string;
+  mergeBase: string;
+  /** Full commit hashes, oldest first. */
+  commits: string[];
+  /** Span of the commits' author times, for each session's overlap. */
+  commitWindow?: [Date, Date];
+}
+
+/** What the renderer is told about the change, for the header's Change row. */
+export interface ChangeContext {
+  label?: string;
+  overlap?: [Date, Date];
+}
+
+/** The renderer and scrubber, injected so this module stays testable on its own. */
+export interface ExportDeps {
+  /** Mutates the conversation in place and returns redaction counts per rule. */
+  scrub: (conversation: Conversation) => Record<string, number>;
+  render: (conversation: Conversation, change?: ChangeContext) => string;
+}
+
+export interface ExportRequest {
+  selections: readonly { source: TranscriptSource; summary: SessionSummary }[];
+  /** Parent directory for the bundle. Created if missing. Default: a new temp directory. */
+  outDir?: string;
+  label?: string;
+  description?: string;
+  change?: ChangeInfo;
+  /** Copied into the manifest's `extensions` untouched. */
+  metadata?: Record<string, string>;
+  createdBy?: string;
+  /** The delivery directory, if configured. A preview may never be written inside it. */
+  exportDir?: string;
+  now?: Date;
+}
+
+export interface SessionEntry {
+  file: string;
+  sha256: string;
+  store: string;
+  format: Format;
+  session_id: string;
+  title: string;
+  cwd: string | null;
+  git_branch: string | null;
+  started_at: string | null;
+  updated_at: string | null;
+  exported_at: string;
+  user_turns: number;
+  models: string[];
+  overlap: { from: string; to: string } | null;
+  /** Search signals for change bundles (Phase 4); null until then. */
+  signals: Record<string, unknown> | null;
+  redactions: Record<string, number>;
+  images: number;
+}
+
+export interface Manifest {
+  format_version: typeof FORMAT_VERSION;
+  kind: 'change' | 'adhoc';
+  change: {
+    label: string | null;
+    repo: string;
+    branch: string | null;
+    base: string;
+    merge_base: string;
+    commits: string[];
+  } | null;
+  adhoc: { label: string | null; description: string | null } | null;
+  created_at: string;
+  created_by?: string;
+  generator: { name: 'ai-chat-export'; version: string };
+  sessions: SessionEntry[];
+  extensions: Record<string, string>;
+  bundle_digest: string;
+}
+
+export interface PreviewSession {
+  ref: string;
+  file: string;
+  file_url: string;
+  title: string;
+  size_bytes: number;
+  user_turns: number;
+  images: number;
+  redactions: Record<string, number>;
+}
+
+export interface Preview {
+  bundle: string;
+  manifest: string;
+  bundle_digest: string;
+  kind: Manifest['kind'];
+  sessions: PreviewSession[];
+  total_redactions: number;
+  total_images: number;
+  warnings: string[];
+}
+
+/** `<store>_<yyyymmdd-HHMMSS of session start, UTC>_<first 8 of id>.html`. Stable per session. */
+export function fileName(c: Pick<Conversation, 'store' | 'sessionId' | 'startedAt'>): string {
+  const stamp = c.startedAt ? utcStamp(c.startedAt) : '00000000-000000';
+  const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '-');
+  return `${safe(c.store)}_${stamp}_${safe(shortId(c.sessionId))}.html`;
+}
+
+/** `<yyyymmdd-HHMMSS>_<label slug or "sessions">_<4 random hex>`. */
+export function bundleName(now: Date, label?: string, random = randomHex): string {
+  const slug = slugify(label ?? '') || 'sessions';
+  return `${utcStamp(now)}_${slug}_${random()}`;
+}
+
+export function slugify(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+}
+
+function utcStamp(d: Date): string {
+  const s = d.toISOString(); // 2026-11-20T09:10:00.000Z
+  return `${s.slice(0, 4)}${s.slice(5, 7)}${s.slice(8, 10)}-${s.slice(11, 13)}${s.slice(14, 16)}${s.slice(17, 19)}`;
+}
+
+function randomHex(): string {
+  return randomBytes(2).toString('hex');
+}
+
+const sha256 = (data: string | Uint8Array): string =>
+  createHash('sha256').update(data).digest('hex');
+
+/** JSON with keys sorted at every level and no whitespace: the form `bundle_digest` hashes. */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => {
+    if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+      return Object.fromEntries(
+        Object.keys(v)
+          .sort()
+          .map((k) => [k, (v as Record<string, unknown>)[k]]),
+      );
+    }
+    return v;
+  });
+}
+
+/**
+ * `sha256:<hex>` of the canonical manifest without `bundle_digest`. Each session entry carries
+ * its file's SHA-256, so this one digest covers every file in the bundle.
+ */
+export function manifestDigest(manifest: Omit<Manifest, 'bundle_digest'> | Manifest): string {
+  const rest: Record<string, unknown> = { ...manifest };
+  delete rest.bundle_digest;
+  return `sha256:${sha256(canonicalJson(rest))}`;
+}
+
+function isInside(child: string, parent: string): boolean {
+  const real = (p: string) => {
+    // The child may not exist yet: resolve its nearest existing ancestor.
+    let cur = resolve(p);
+    const tail: string[] = [];
+    while (!existsSync(cur)) {
+      const up = resolve(cur, '..');
+      if (up === cur) break;
+      tail.unshift(cur.slice(up.length + (up.endsWith(sep) ? 0 : 1)));
+      cur = up;
+    }
+    return join(realpathSync(cur), ...tail);
+  };
+  const rel = relative(real(parent), real(child));
+  return rel === '' || (!rel.startsWith('..') && !rel.startsWith(sep));
+}
+
+function overlapOf(c: Conversation, change?: ChangeInfo): [Date, Date] | undefined {
+  const w = change?.commitWindow;
+  if (!w || !c.startedAt || !c.updatedAt) return undefined;
+  const from = c.startedAt > w[0] ? c.startedAt : w[0];
+  const to = c.updatedAt < w[1] ? c.updatedAt : w[1];
+  return from <= to ? [from, to] : undefined;
+}
+
+/**
+ * Loads, scrubs and renders each selected session into a new preview bundle, written atomically
+ * (a `.partial-` sibling renamed into place, manifest last). Returns the preview summary.
+ */
+export function exportSessions(request: ExportRequest, deps: ExportDeps): Preview {
+  if (request.selections.length === 0) throw new ExportError('choose at least one session');
+  const now = request.now ?? new Date();
+  const parent = request.outDir
+    ? resolve(request.outDir)
+    : mkdtempSync(join(tmpdir(), 'ai-chat-export-'));
+  if (request.exportDir && isInside(parent, request.exportDir)) {
+    throw new ExportError(
+      'previews never go inside the delivery directory; choose another out_dir or leave it unset',
+    );
+  }
+  mkdirSync(parent, { recursive: true });
+
+  const name = bundleName(now, request.label);
+  const finalDir = join(parent, name);
+  if (existsSync(finalDir)) throw new ExportError(`${finalDir} already exists`);
+  const partial = join(parent, `${PARTIAL_PREFIX}${name}`);
+  mkdirSync(partial);
+
+  try {
+    const entries: SessionEntry[] = [];
+    const preview: PreviewSession[] = [];
+    const seen = new Set<string>();
+    const names = new Set<string>();
+    const warnings: string[] = [];
+    for (const { source, summary } of request.selections) {
+      const key = `${summary.store}\0${summary.sessionId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const conv = source.load(summary);
+      const redactions = deps.scrub(conv);
+      const overlap = overlapOf(conv, request.change);
+      const changeContext: ChangeContext | undefined = request.change
+        ? {
+            ...(request.change.label ? { label: request.change.label } : {}),
+            ...(overlap ? { overlap } : {}),
+          }
+        : undefined;
+      const html = deps.render(conv, changeContext);
+      let file = fileName(conv);
+      for (let n = 2; names.has(file); n += 1)
+        file = fileName(conv).replace(/\.html$/, `-${n}.html`);
+      names.add(file);
+      const bytes = Buffer.from(html, 'utf8');
+      writeFileSync(join(partial, file), bytes);
+      const images = imageCount(conv);
+      entries.push({
+        file,
+        sha256: sha256(bytes),
+        store: conv.store,
+        format: conv.format,
+        session_id: conv.sessionId,
+        title: conv.title,
+        cwd: conv.cwd ?? null,
+        git_branch: conv.gitBranch ?? null,
+        started_at: iso(conv.startedAt) ?? null,
+        updated_at: iso(conv.updatedAt) ?? null,
+        exported_at: iso(now) as string,
+        user_turns: userTurnCount(conv),
+        models: conv.models,
+        overlap: overlap
+          ? { from: iso(overlap[0]) as string, to: iso(overlap[1]) as string }
+          : null,
+        signals: null,
+        redactions,
+        images,
+      });
+      preview.push({
+        ref: refOf(summary),
+        file,
+        file_url: pathToFileURL(join(finalDir, file)).href,
+        title: conv.title,
+        size_bytes: bytes.length,
+        user_turns: userTurnCount(conv),
+        images,
+        redactions,
+      });
+      if (images > 0)
+        warnings.push(
+          `${refOf(summary)} has ${images} image(s); images can't be scrubbed, check them`,
+        );
+    }
+
+    const change = request.change;
+    const base: Omit<Manifest, 'bundle_digest'> = {
+      format_version: FORMAT_VERSION,
+      kind: change ? 'change' : 'adhoc',
+      change: change
+        ? {
+            label: change.label ?? null,
+            repo: change.repo,
+            branch: change.branch ?? null,
+            base: change.base,
+            merge_base: change.mergeBase,
+            commits: change.commits,
+          }
+        : null,
+      adhoc: change
+        ? null
+        : { label: request.label ?? null, description: request.description ?? null },
+      created_at: iso(now) as string,
+      ...(request.createdBy ? { created_by: request.createdBy } : {}),
+      generator: { name: 'ai-chat-export', version: VERSION },
+      sessions: entries,
+      extensions: { ...(request.metadata ?? {}) },
+    };
+    const manifest: Manifest = { ...base, bundle_digest: manifestDigest(base) };
+    writeFileSync(join(partial, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    renameSync(partial, finalDir);
+
+    return {
+      bundle: finalDir,
+      manifest: join(finalDir, MANIFEST),
+      bundle_digest: manifest.bundle_digest,
+      kind: manifest.kind,
+      sessions: preview,
+      total_redactions: preview.reduce(
+        (n, p) => n + Object.values(p.redactions).reduce((a, b) => a + b, 0),
+        0,
+      ),
+      total_images: preview.reduce((n, p) => n + p.images, 0),
+      warnings,
+    };
+  } catch (error) {
+    rmSync(partial, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** Problems with a bundle on disk: digest, per-file hashes, and stray or missing files. */
+export function verifyBundle(dir: string): string[] {
+  let manifest: Manifest;
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as Manifest;
+  } catch {
+    return [`no readable ${MANIFEST}`];
+  }
+  const problems: string[] = [];
+  if (manifest.format_version !== FORMAT_VERSION) {
+    problems.push(`unsupported format_version ${String(manifest.format_version)}`);
+    return problems;
+  }
+  if (manifestDigest(manifest) !== manifest.bundle_digest)
+    problems.push('bundle_digest does not match the manifest');
+  const listed = new Set<string>();
+  for (const entry of manifest.sessions ?? []) {
+    listed.add(entry.file);
+    let data: Buffer;
+    try {
+      data = readFileSync(join(dir, entry.file));
+    } catch {
+      problems.push(`missing ${entry.file}`);
+      continue;
+    }
+    if (sha256(data) !== entry.sha256) problems.push(`${entry.file} changed since export`);
+  }
+  for (const name of readdirSync(dir)) {
+    if (name !== MANIFEST && !listed.has(name)) problems.push(`unexpected file ${name}`);
+  }
+  return problems;
+}

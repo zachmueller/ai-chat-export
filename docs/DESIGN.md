@@ -173,9 +173,9 @@ interface TaskCompletion { taskId?: string; status?: string; summary?: string; r
 interface TranscriptSource {
   readonly store: string; readonly format: Format; readonly displayName: string;
   readonly root: string;
-  available(): Promise<boolean>;                           // the store exists on this machine
-  listSessions(): Promise<SessionSummary[]>;               // cheap, every project
-  load(summary: SessionSummary): Promise<Conversation>;    // full, subagents included
+  available(): boolean;                           // the store exists on this machine
+  listSessions(): SessionSummary[];               // cheap, every project
+  load(summary: SessionSummary): Conversation;    // full, subagents included
 }
 ```
 
@@ -189,6 +189,8 @@ interface TranscriptSource {
   A call whose result is an error writes nothing, since a denied or failed edit didn't change the
   file. Shell commands aren't parsed for writes. Search signals and the HTML's "edited N files"
   line both use this field.
+- **The source API is synchronous.** The CLI and the stdio MCP server handle one request at a
+  time, and synchronous file reads keep the port from the Python engine direct.
 - **Sources list sessions directly, with no project level.** Search filters by path itself, and
   Kiro CLI v2 keeps every session in one flat folder.
 
@@ -615,7 +617,8 @@ cheaply. Search does full parses only for the sessions that pass its filters.
 
 ### Claude Code
 
-Three cheap passes over the file. Node has no `mmap`, so the file is read in chunks.
+Three cheap passes over the file. Node has no `mmap`, and the title search touches the whole file
+anyway, so `LoadedFile` reads it into one buffer.
 
 - **Head.** Read lines from the start until the first prompt, `cwd`, and `startedAt` (the first
   `timestamp` on any record) are known.

@@ -9,3 +9,4 @@ package-lock.json
 # Test inputs and expected outputs are compared byte for byte.
 test/fixtures/
 test/expected/
+.claude/

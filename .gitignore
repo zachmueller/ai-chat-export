@@ -16,3 +16,6 @@ coverage/
 # Leftovers from the Swift app (tag macos-app-v0.1.0). Safe to delete locally.
 .build/
 build/
+
+# Agent worktrees (local only)
+.claude/worktrees/
