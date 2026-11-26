@@ -414,6 +414,68 @@ describe('robustness', () => {
     expect(describeTurn(turnAt(c, -1)).endsWith('result(text(stray))')).toBe(true);
   });
 
+  it('does not count a failed edit as a write (unlike the Python engine)', () => {
+    const log = join(root, WORKSPACE, CLI, 'messages.jsonl');
+    const records = [
+      {
+        id: 'failed-call',
+        timestamp: '2026-11-26T08:00:00.000Z',
+        payload: {
+          type: 'tool_call',
+          toolCallId: 'tc-failed',
+          toolName: 'str_replace',
+          args: { path: `${REPO}/never.py`, oldStr: 'a', newStr: 'b' },
+        },
+      },
+      {
+        id: 'failed-result',
+        timestamp: '2026-11-26T08:00:01.000Z',
+        payload: {
+          type: 'tool_result',
+          toolCallId: 'tc-failed',
+          content: 'no match',
+          success: false,
+          status: 'failed',
+          kind: 'edit',
+          filePath: `${REPO}/never.py`,
+        },
+      },
+    ];
+    writeFileSync(
+      log,
+      `${readFileSync(log, 'utf8')}${records.map((r) => JSON.stringify(r)).join('\n')}\n`,
+    );
+    const { c } = load(CLI);
+    const failed = [...iterToolUses(c)].find((u) => u.id === 'tc-failed');
+    expect(failed?.result?.isError).toBe(true);
+    expect(failed?.filesWritten).toEqual([]);
+    expect(filesWritten(c)).toEqual([`${REPO}/calc.py`]);
+  });
+
+  it('never opens a subagent file outside sub-executions/', () => {
+    const session = join(root, WORKSPACE, CLI);
+    writeFileSync(
+      join(session, 'evil.jsonl'),
+      `${JSON.stringify({ id: 'x', payload: { type: 'assistant', operationType: 'Say', content: 'outside' } })}\n`,
+    );
+    const start = {
+      id: 'evil-start',
+      timestamp: '2026-11-26T08:00:00.000Z',
+      payload: {
+        type: 'sub_agent_start',
+        subSessionId: '../evil',
+        subAgentName: 'general-task-execution',
+        prompt: 'p',
+      },
+    };
+    const log = join(session, 'messages.jsonl');
+    writeFileSync(log, `${readFileSync(log, 'utf8')}${JSON.stringify(start)}\n`);
+    const { c } = load(CLI);
+    const use = [...iterToolUses(c)].find((u) => u.id === '../evil');
+    expect(use).toBeDefined();
+    expect(use?.result?.subagent).toBeUndefined();
+  });
+
   it('handles an empty session folder', () => {
     mkdirSync(join(root, WORKSPACE, 'sess_00000000-empty'));
     const listed = get(sessions(), 'sess_00000000-empty');
