@@ -1,6 +1,0 @@
-{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-01T10:00:00.000Z","sessionId":"a1-multiple-titles"}
-{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"2026-11-01T10:00:01.000Z","cwd":"/tmp/demo-app","sessionId":"a1-multiple-titles","message":{"role":"user","content":[{"type":"text","text":"Refactor the parser"}]}}
-{"type":"ai-title","aiTitle":"Parser work","sessionId":"a1-multiple-titles"}
-{"type":"assistant","uuid":"a1","parentUuid":"u1","isSidechain":false,"timestamp":"2026-11-01T10:00:05.000Z","cwd":"/tmp/demo-app","message":{"id":"msg_1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Sure."}]}}
-{"type":"ai-title","aiTitle":"Refactor transcript parser","sessionId":"a1-multiple-titles"}
-{"type":"last-prompt","lastPrompt":"Refactor the parser","leafUuid":"a1","sessionId":"a1-multiple-titles"}

@@ -1,0 +1,11 @@
+dist/
+node_modules/
+coverage/
+build/
+.build/
+package-lock.json
+# Hand-wrapped prose and tables; Prettier would rewrap and realign them.
+*.md
+# Test inputs and expected outputs are compared byte for byte.
+test/fixtures/
+test/expected/

@@ -1,2 +1,0 @@
-{"type":"user","uuid":"s1","parentUuid":null,"isSidechain":true,"timestamp":"2026-11-15T10:02:01.000Z","cwd":"/tmp/demo","sessionId":"s","message":{"role":"user","content":"Second task"}}
-{"type":"assistant","uuid":"s2","parentUuid":"s1","isSidechain":true,"timestamp":"2026-11-15T10:02:02.000Z","cwd":"/tmp/demo","apiBlockIndex":0,"message":{"id":"msg_t1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Done"}]}}

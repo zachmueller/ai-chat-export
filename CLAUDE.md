@@ -1,61 +1,81 @@
 # ai-chat-export: agent guide
 
-A native macOS SwiftUI app that exports local AI-assistant transcripts (Claude Code first) to
-self-contained HTML. Read these before making changes:
+A TypeScript package that finds, previews, and exports local AI-assistant sessions to
+self-contained HTML. It covers Claude Code, Kiro IDE, and Kiro CLI. It has a core library and
+two front ends: a JSON-printing CLI and an MCP server. v1 was a SwiftUI macOS app, preserved at
+the tag `macos-app-v0.1.0`.
 
-- [docs/DESIGN.md](docs/DESIGN.md) is the source of truth for architecture, the normalized model,
-  Claude Code format notes and parsing rules, HTML and image rules, and the decision log.
+Read these before making changes:
+
+- [docs/DESIGN.md](docs/DESIGN.md) is the source of truth. It covers:
+  - architecture and the normalized model
+  - transcript format notes and parsing rules
+  - stores, search, scrubbing, and HTML rules
+  - export, delivery, and the bundle contract
+  - the MCP server
+  - the decision log
 - [docs/ROADMAP.md](docs/ROADMAP.md) is the phased plan. Check items off as they land.
-- [docs/MCP-PIVOT.md](docs/MCP-PIVOT.md) is the agreed spec for replacing the macOS app with a
-  TypeScript MCP server. Where it conflicts with the two docs above, it wins. Its content moves
-  into them during the pivot.
 
 ## Rules
 
-- **Core and UI stay separate.** All parsing, indexing, and rendering logic goes in the
-  `ChatExportCore` package, which has no SwiftUI or AppKit imports except ImageIO and
-  CoreGraphics for images. The app target is thin UI.
-- **Tolerate format drift.** The Claude Code transcript format is private and changes between
-  versions. Unknown record types and fields are ignored, and malformed lines are skipped. When you
-  find a new shape, update DESIGN.md "Claude Code transcript format" and add a fixture.
-- **Privacy.** No network calls. Never commit real transcripts or exported HTML. Fixtures under
-  `Tests/**/Fixtures/` are hand-written or scrubbed.
+- **Core and front ends stay separate.** Parsing, indexing, search, scrubbing, rendering, and
+  export live in `src/core/`.
+  - The core has no MCP SDK, no front-end imports, and no argument parsing. It never touches
+    `process.exit`, `process.argv`, or `process.exitCode`.
+  - `src/cli.ts`, `src/bin.ts`, and `src/mcp/` stay thin.
+  - ESLint enforces the boundary, and `test/boundary.test.ts` proves the rule fires. Don't
+    weaken either one.
+- **Tolerate format drift.** Every transcript format is private and changes between versions.
+  - Ignore unknown record types and fields, and skip malformed lines.
+  - When you find a new shape, update DESIGN.md "Transcript formats" and add a fixture.
+- **Privacy.**
+  - The package makes no network calls. The MCP server is stdio only.
+  - Never commit real transcripts or exported HTML. Fixtures under `test/fixtures/` are
+    hand-written or scrubbed.
+  - Search and outline results are scrubbed and carry no transcript content beyond titles,
+    first prompts, snippets, and outline prompts.
+- **Public repo.** This repo is public on GitHub, so nothing from private workspaces goes in
+  it: no internal hostnames, buckets, tool names, team names, or absolute workspace paths. When
+  porting from the Python reference engine, copy files, never history, and scrub fixtures.
 - **Self-contained output.** Exported HTML must make zero external requests and be readable
   without JavaScript.
 - **Escape everything.** Transcript text is untrusted, so raw HTML in it must never reach the
   output unescaped.
+- **Publishing is out of scope.** Export writes a preview. `deliver_bundle` moves it into the
+  configured pickup directory. Nothing in this package uploads.
 - Keep DESIGN.md's decision log up to date when a design choice changes.
 
 ## Commands
 
-SwiftPM only, with no Xcode project (Command Line Tools are enough).
+Node 24 or later (`.node-version` pins 24). On this machine, mise has it: prefix commands with
+`mise exec node@24 --` if the default `node` is older.
 
 ```bash
-swift build                # build core and app
-swift test                 # core unit tests (Swift Testing)
-swift run AIChatExport     # run the app unbundled
-scripts/bundle.sh          # release build → build/AI Chat Export.app (ad-hoc signed)
-scripts/install.sh         # bundle, then install to ~/Applications for Spotlight (--system, --uninstall)
+npm install                # also builds, via prepare
+npm run build              # tsc → dist/
+npm run typecheck          # type-check src and test
+npm run lint               # ESLint (core boundary included) and Prettier --check
+npm run format             # Prettier --write
+npm test                   # Vitest
+node dist/bin.js version   # run the built CLI
 ```
 
-- Tests use **Swift Testing** (`import Testing`, `@Test`, `#expect`). XCTest isn't available
-  without Xcode.
-- The linker warnings about `/Library/Developer/CommandLineTools/Developer/...` search paths not
-  being found come from the Command Line Tools install. They're harmless, so ignore them.
-- Don't use `@State`, `@Entry`, or `@Animatable` in the app. In this SDK they're SwiftUI macros
-  whose plugin ships only with Xcode, so the build fails with "plugin for module 'SwiftUIMacros'
-  not found". See DESIGN.md "App UI".
-- Keep the `-plugin-path` workaround in `Package.swift`. Without it, test builds fail
-  intermittently with "plugin for module 'TestingMacros' not found".
-- `CHAT_EXPORT_REAL_DATA=1 swift test --filter RealData` indexes, parses, and renders the real
-  `~/.claude/projects` and prints counts and timings. Never make it print titles, prompts, or
-  HTML, including in `#expect` failure messages, which print the values they compare.
-- `CHAT_EXPORT_UPDATE_GOLDEN=1 swift test` rewrites `Tests/ChatExportCoreTests/Expected/*.html`.
-  Review the diff before committing.
+- **Real data.** `CHAT_EXPORT_REAL_DATA=1 npm test` runs the opt-in real-data tests against this
+  machine's stores, printing counts and timings. Never make it print titles, prompts, or HTML.
+  That includes assertion failure messages, which print the values they compare.
+- **Goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` rewrites `test/expected/*.html`. Review the
+  diff before committing.
+- **Parity.** During Phase 2, `CHAT_EXPORT_PARITY=1` compares against the Python reference
+  engine. Its path comes from an environment variable and never goes in the repo.
+- **Prettier** skips Markdown, fixtures, and goldens on purpose. Docs are wrapped by hand at 100
+  columns.
 
 ## Reference
 
-- Visual and structural reference for the HTML output is Notor's exporter:
-  `/Volumes/workplace/notor/src/export/html-exporter.ts`. It's TypeScript, so port it rather than
-  import it.
-- Real transcripts for manual testing are in `~/.claude/projects/`. Read them, never copy them in.
+- **Python reference engine.** The core is ported from the author's Python engine, which lives
+  in a private workspace outside this repo. The user gives its path when it's needed. Its
+  behavior, not its bytes, is the target.
+- **Visual reference.** Notor's exporter, `/Volumes/workplace/notor/src/export/html-exporter.ts`,
+  is the visual reference for the HTML. It's TypeScript, but port it rather than import it.
+- **Real transcripts.** These are in `~/.claude/projects/` and `~/.kiro/sessions/` for manual
+  testing. Read them, never copy them in.

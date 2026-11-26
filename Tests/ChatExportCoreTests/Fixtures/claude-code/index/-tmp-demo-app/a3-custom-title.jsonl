@@ -1,5 +1,0 @@
-{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"2026-11-03T08:00:00.000Z","cwd":"/tmp/demo-app","sessionId":"a3-custom-title","message":{"role":"user","content":"Plan the release"}}
-{"type":"custom-title","customTitle":"First rename","sessionId":"a3-custom-title"}
-{"type":"custom-title","customTitle":"Release planning","sessionId":"a3-custom-title"}
-{"type":"assistant","uuid":"a1","parentUuid":"u1","isSidechain":false,"timestamp":"2026-11-03T08:00:03.000Z","cwd":"/tmp/demo-app","message":{"id":"msg_1","role":"assistant","content":[{"type":"text","text":"Okay."}]}}
-{"type":"ai-title","aiTitle":"AI generated title","sessionId":"a3-custom-title"}

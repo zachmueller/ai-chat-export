@@ -1,20 +1,18 @@
 # macOS
 .DS_Store
 
-# Xcode / SwiftPM
-build/
-DerivedData/
-.build/
-.swiftpm/
-*.xcuserstate
-xcuserdata/
-
-# Xcode projects aren't used (SwiftPM only; see docs/DESIGN.md)
-*.xcodeproj/
-*.app/
+# Node and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
 
 # Exports and real transcripts must never be committed
 *.html
-!Tests/**/Expected/*.html
+!test/expected/**/*.html
 *.jsonl
-!Tests/**/Fixtures/**/*.jsonl
+!test/fixtures/**/*.jsonl
+
+# Leftovers from the Swift app (tag macos-app-v0.1.0). Safe to delete locally.
+.build/
+build/

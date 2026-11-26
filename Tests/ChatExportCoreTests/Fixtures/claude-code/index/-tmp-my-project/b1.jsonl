@@ -1,3 +1,0 @@
-{"type":"file-history-snapshot","messageId":"m1","snapshot":{}}
-{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"2026-11-10T15:30:00.000Z","cwd":"/tmp/my-project","sessionId":"b1","message":{"role":"user","content":"Café crème recipe parser"}}
-{"type":"ai-title","aiTitle":"Recipe parser","sessionId":"b1"}

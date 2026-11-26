@@ -1,123 +1,175 @@
 # Roadmap
 
-Phased plan for v1. The design details for each item are in [DESIGN.md](DESIGN.md). Check items
-off as they land, and add new items as they come up.
+The phased plan for the TypeScript MCP server. The design for each item is in
+[DESIGN.md](DESIGN.md).
 
-## Phase 0: Scaffolding
+- Check items off as they land, and add new items as they come up.
+- Each phase runs on its own branch.
+- **v1, the macOS app, is done.** It's preserved at
+  [`macos-app-v0.1.0`](https://github.com/zachmueller/ai-chat-export/releases/tag/macos-app-v0.1.0),
+  where that version of this file lists its phases.
 
-- [x] Choose the Markdown → HTML library: `swift-markdown` with our own HTML visitor (see
-      DESIGN.md decision log).
-- [x] Choose the build setup: SwiftPM only, with `scripts/bundle.sh` (see DESIGN.md "Platform
-      and packaging").
-- [x] `Package.swift` with the `ChatExportCore` library, `ChatExportCoreTests`, and the
-      `AIChatExport` executable target. Swift 6 language mode, macOS 14, `swift-markdown`
-      dependency.
-- [x] `scripts/bundle.sh`: release build, `.app` layout with `Info.plist`, ad-hoc codesign.
-- [x] Empty `NavigationSplitView` window that builds, runs with `swift run`, and launches from
-      the bundled `.app`.
-- [x] `CLAUDE.md` build and test commands verified (`swift build`, `swift test`, `swift run
-      AIChatExport`, `scripts/bundle.sh`).
+## Phase 0: tag and freeze the Swift app
 
-## Phase 1: Discovery and session index (core)
+- [x] Annotated tag `macos-app-v0.1.0` on `20c003c`, pushed.
+- [x] GitHub release on the tag, with build-from-source notes and no `.app` attached.
+- [x] README: "Looking for the macOS app?" section, with install steps that build from the tag.
+- [x] Commit authorship checked for the GitHub address before pushing.
 
-- [x] `TranscriptSource` protocol and normalized `ProjectRef` / `SessionSummary` types.
-      (`loadConversation` joins the protocol in Phase 2.)
-- [x] `ClaudeCodeSource.listProjects()`: enumerate `~/.claude/projects/*`, take the display path
-      from the newest session's `cwd`, compute session count and last activity. Folders without
-      sessions (such as `memory/`-only folders) are excluded.
-- [x] `listSessions(in:)`: memory-mapped head scan (first prompt, start time), whole-file token
-      search for the last `custom-title` or `ai-title`, and a reverse scan for the updated time.
-- [x] Summary cache keyed by `(path, mtime, size)` in `~/Library/Caches/ai-chat-export/`, with
-      a format version and pruning.
-- [x] Tests: fixtures with no title, multiple `ai-title` records, a `custom-title` overriding
-      `ai-title`, a string-content prompt, a first prompt that is only a system-reminder, a
-      slash-command-only session, an image-only prompt, and malformed lines. Plus an opt-in
-      real-data run (`CHAT_EXPORT_REAL_DATA=1`).
-- [x] Search helper `SessionSummary.matches(_:)` (case- and diacritic-insensitive).
+## Phase 1: scaffold, and remove the Swift code
 
-## Phase 2: Transcript parsing (core)
+- [x] Remove `Package.swift`, `Package.resolved`, `Sources/`, `Tests/`, and `scripts/`, plus
+      the Swift and Xcode entries in `.gitignore`.
+- [x] `package.json`:
+  - `ai-chat-export`, ESM, `private`, `engines >=24`
+  - subpath exports `.` and `./core`
+  - bin `ai-chat-export`
+  - `prepare` runs the build
+- [x] `.node-version` (24), `tsconfig.json` (type-checks `src` and `test`), and
+      `tsconfig.build.json` (`src` to `dist/`).
+- [x] ESLint with the core-boundary rule, and Prettier. Markdown, fixtures, and goldens are
+      excluded from Prettier.
+- [x] Vitest, with the time zone pinned to UTC.
+- [x] `src/core/version.ts` (`VERSION`, checked against `package.json` by a test),
+      `src/core/index.ts`, and `src/index.ts`.
+- [x] `src/cli.ts`, with `run(argv, io)` returning an exit code. It has `version` and `help`,
+      and planned commands return a `not_implemented` JSON error naming their phase.
+- [x] `src/bin.ts` as the executable.
+- [x] `test/boundary.test.ts`, which proves the core-boundary rule fires.
+- [x] Docs:
+  - DESIGN.md merged from the Swift design, the Python port's design (scrubbed), and the pivot
+    spec
+  - this roadmap
+  - CLAUDE.md
+  - README.md
+  - the spec deleted
+- [x] Done when `npm run build`, `npm run typecheck`, `npm run lint`, and `npm test` pass, and
+      no Swift files remain.
 
-- [x] Streaming JSONL reader that tolerates malformed lines and ignores unknown types and fields.
-- [x] Noise filtering: drop record types, `isMeta`, and `<system-reminder>` and other injected
-      wrappers.
-- [x] Branch resolution: find the leaf and walk `parentUuid` to the root.
-- [x] Compaction: walk across `compact_boundary` and turn the continuation summary into a
-      `.compaction` block.
-- [x] Regroup assistant records by `message.id` into turns.
-- [x] Pair tool uses with tool results.
-- [x] Load subagent transcripts (`subagents/agent-<id>.jsonl` plus `meta.json`) and attach them
-      to their tool result.
-- [x] Parse `<task-notification>` messages. Fold matched ones (by `tool-use-id`) into the
-      launching tool result's `completions`. Turn unmatched ones into `.notice(taskEvent)`.
-- [x] Parse slash commands (`<command-name>`/`<command-args>`) into `.slashCommand`, attaching
-      the following `<local-command-stdout>` as output. Strip `<local-command-caveat>`.
-- [x] Conversation metadata: models, git branch, cost (`cost-state`), time range.
-- [x] Fixture tests for each rule in DESIGN.md "Parsing rules", plus an opt-in real-data parse
-      of every session (counts only).
-- [x] Found in real data and handled: parallel tool results off the path, repeated blocks and
-      uuids, blocks of one message on different branches, and a forked agent nesting itself.
+## Phase 2: port the core
 
-## Phase 3: HTML rendering (core)
+The Python engine is the reference. Port each module together with its tests.
 
-- [x] Port Notor's embedded CSS and message-block structure to a Swift template, with light and
-      dark mode.
-- [x] Render the header, user and assistant markdown, collapsible thinking, tool call and result
-      pairs with one-line summaries, nested subagents, compaction markers, and notices.
-- [x] `swift-markdown` → HTML visitor: GFM tables, fenced code, raw HTML nodes emitted as
-      escaped text, link schemes allow-listed.
-- [x] Escape all text, with raw HTML in the markdown neutralized.
-- [x] Render folded task completions on tool calls, and slash-command chips with collapsed
-      output.
-- [x] `ImageProcessor`: Scaled (1568 px long edge, PNG or JPEG chosen by size and alpha), Full
-      size, and Omit.
-- [x] Truncate long tool output (option).
-- [x] Filename sanitizing and collision handling.
-- [x] Golden-file snapshot tests for a few fixtures.
-- [x] Self-containment check on every output (no scripts or external loads, CSP, balanced tags),
-      including an opt-in render of every real session.
+- [ ] `model.ts` and `describe.ts`: types, discriminated unions on `kind`, and walk helpers
+      (`iterBlocks`, `iterToolUses`, `filesWritten`, `userTurnCount`).
+- [ ] `sources/base.ts`: the `TranscriptSource` interface, the registry, ref lookup (with
+      ambiguity errors), JSONL line reading (skip and count malformed lines), and chunked
+      head/tail reads.
+- [ ] `sources/claude-markup.ts` and `sources/claude-code.ts`: parsing rules 1–9, the cheap
+      index, and the index cache under `$XDG_CACHE_HOME/ai-chat-export/`.
+- [ ] `sources/kiro-v3.ts` and `sources/kiro-cli-v2.ts`.
+- [ ] `scrub.ts`: the built-in rules with generic names.
+- [ ] `render/`:
+  - `markdown.ts` on `markdown-it`
+  - the user-first view in `html.ts`
+  - `styles.ts`, `tool-summary.ts`, and `check.ts`
+  - the 2 MB image cap
+- [ ] `export.ts`: a local bundle with `manifest.json` (format version 2), file names, and
+      `bundle_digest`. No storage location, remote manifest, or merging.
+- [ ] CLI: `export` and `smoke`.
+- [ ] Clean-room review:
+  - grep everything that crosses over for internal hostnames, bucket names, tool names, team
+    names, absolute workspace paths, and personal identifiers
+  - rewrite absolute paths in fixtures
+  - copy files, never history
+- [ ] Fixture parity: every Python fixture test has a TypeScript equivalent, and every Swift
+      parsing-rule fixture has an equivalent.
+- [ ] New goldens, reviewed by hand. Escaping and `check.ts` tests.
+- [ ] `CHAT_EXPORT_PARITY=1` real-data comparison: counts only, with the engine path from an
+      environment variable.
+- [ ] Real-data run (`CHAT_EXPORT_REAL_DATA=1`) passes on this machine's Claude Code and Kiro
+      stores.
 
-## Phase 4: App UI
+## Phase 3: stores and configuration
 
-- [x] Sidebar with projects, sorted by last activity, with a loading state.
-- [x] Session list with title, first-prompt snippet, date, and size. Multi-select. `.searchable`
-      filter on title and first prompt.
-- [x] Indexing runs off the main actor. Instead of a progressive fill, all projects are indexed
-      in the background (a cold index takes 0.22 s; see DESIGN.md).
-- [x] Export options sheet with persistence via `@AppStorage`.
-- [x] Single export with `NSSavePanel`. Batch export with a folder picker, progress, and a
-      per-file error summary.
-- [x] Settings: override the source root folder.
-- [x] Toolbar and keyboard: ⌘E to export, ⌘F to focus search, a refresh command (⌘R).
-- [x] Verified by driving the bundled app: single and batch export, search, Settings override,
-      Use Default, missing-root error, cancelling the save sheet.
+- [ ] `config.ts`, built on `smol-toml`:
+  - lookup order: `--config`, then `CHAT_EXPORT_CONFIG`, then XDG
+  - `auto_discover`, `[[store]]`, `enabled`, `path_map`, `[search]`, `[export] dir`, and
+    `[scrub] patterns`
+  - config problems become warnings and never stop startup
+- [ ] Store names in refs, and resolution across two stores of the same format.
+- [ ] Scrub patterns, with the load-time speed check (reject over 50 ms).
+- [ ] CLI: `stores`.
+- [ ] Tests:
+  - the defaults
+  - an override, an extra store, and a disabled store
+  - `path_map`
+  - scrub patterns, including a rejected one
+  - every warning case
 
-## Phase 5: Hardening
+## Phase 4: search
 
-- [x] Run against all real local projects (without committing them). Fix parse gaps and add a
-      scrubbed fixture for each one. Found and fixed:
-      - `queued_command` attachments: 46 messages typed while the assistant was working, plus 155
-        queued task notifications, were dropped. (`queued` fixture)
-      - `<persisted-output>`: 153 large results showed the raw tag and a 2 KB preview. The full
-        output is now restored from `tool-results/`. (`persisted` fixture)
-      - `<ide_opened_file>` and `<ide_selection>` showed as escaped tags, and could have become a
-        session's first prompt. (`ide` fixture, `a4-reminder-first`)
-      - `<fork-boilerplate>` in forked agents, and `[Image: source: <path>]` labels in tool
-        results. (`ide` and `persisted` fixtures)
-- [x] Performance check: index all projects in under a few seconds when warm, and export a 15 MB
-      session in under ~2 s. Measured 0.02 s warm, and 0.67 s for the largest (19 MB) session, in
-      a debug build.
-- [x] Friendly errors for an unreadable or missing source root. Also covered: a root that's a
-      file, an empty root, a project that vanished, and export read and write failures.
-- [x] App icon and About box with the version.
+- [ ] `search/git.ts`:
+  - repo root and worktrees
+  - base resolution (argument, then config, then origin/HEAD, then fallback)
+  - merge base, commits, and committed, uncommitted, and untracked files
+- [ ] `search/dates.ts`: every date form, the end-of-day rule for `until`, and errors for bad
+      input.
+- [ ] `search/signals.ts`: files touched (with uncommitted files), commit made, branch, commit
+      mentioned, and activity, plus `reasons` strings.
+- [ ] `search/text.ts`: normalization, AND terms and phrases, `scope`, hits per field, and a
+      snippet from user text.
+- [ ] `search/find.ts`:
+  - the filter: store, repo, and window
+  - full parses, with `parse_error` rows
+  - tiers and their ordering, with query as a filter
+  - `limit` and `omitted_by_tier`
+  - `likely_current`
+  - scrubbed output
+  - the large-search warning
+- [ ] `search/outline.ts`.
+- [ ] CLI: `find` and `outline`.
+- [ ] Tests against temp git repos, covering the cases listed in DESIGN.md "Search".
+- [ ] A counts-only real-data search run. Set the large-search threshold from its timings.
 
-## Future (post-v1)
+## Phase 5: MCP server
 
-- [ ] In-app preview (`WKWebView`) of the rendered HTML.
-- [ ] Open the file in the default browser after export (option).
-- [ ] Full-text search, using an index built in the background.
+- [ ] `src/mcp/`:
+  - `McpServer` over `StdioServerTransport`, logging to stderr only
+  - `find_sessions`, `get_session_outline`, `export_sessions`, and `deliver_bundle`, with zod
+    input and output schemas and annotations
+  - `structuredContent` plus a text table
+- [ ] `deliver_bundle`:
+  - schema and digest checks
+  - fails clearly without `[export] dir`
+  - copy into `.partial-`, then rename
+  - never overwrites
+  - deletes the preview copy after the rename
+- [ ] The server's `instructions` (the hard rules) and the `export-chats` prompt.
+- [ ] Elicitation for confirmation where the client supports it.
+- [ ] `schemas/manifest.v2.json` and the `ai-chat-export/manifest-schema` export.
+- [ ] CLI: `deliver` and `mcp`.
+- [ ] MCP tests over the SDK's in-memory transport pair:
+  - list the tools
+  - call each one against fixtures
+  - check `structuredContent` against the output schemas
+- [ ] README: setup snippets for Claude Code, Kiro IDE, and Kiro CLI.
+- [ ] Release `v0.2.0`: tag, and test the GitHub install (`npm install -g github:…#v0.2.0`).
+
+**Manual investigation (maintainer).** These need a person at the real harnesses. Record the
+results in DESIGN.md under "Client support".
+
+- [ ] Client names:
+  - temporarily log the client's name and version to stderr, nothing else
+  - record what Claude Code, Kiro IDE, and Kiro CLI report
+  - fill in the `likely_current` mapping table
+- [ ] Own session id: for each harness, find out whether and how the agent can learn its own
+      session id. Update `session_id` and the prompt text to match.
+- [ ] Capability matrix. For each harness, check whether:
+  - MCP prompts are shown to the user
+  - `instructions` are honored
+  - `structuredContent` is shown, or only text
+  - tool annotations are respected for auto-approve
+  - elicitation is supported
+- [ ] Adjust how much the text table, instructions, and tool descriptions carry on their own.
+- [ ] End to end in each harness: search, pick, export to a preview, then deliver.
+
+## Future
+
 - [ ] Render or switch between abandoned branches.
-- [ ] Richer tool rendering: Edit/Write as diffs, Bash with exit status, TodoWrite as a checklist.
-- [ ] Additional `TranscriptSource`s for other harnesses (for example Kiro, Codex CLI, Notor's
-      own JSONL).
-- [ ] Optional embedded data block in the HTML, compatible with Notor's HTML importer.
-- [ ] Simple in-page search or a table of contents (a small inline script with no-JS fallback).
+- [ ] Richer tool rendering: Edit and Write as diffs, Bash with exit status, TodoWrite as a
+      checklist.
+- [ ] More sources, for example Codex CLI or Notor's own JSONL.
+- [ ] An optional embedded data block in the HTML, compatible with Notor's HTML importer.
+- [ ] A full chronological view alongside the user-first view, if anyone asks.
+- [ ] Image rescaling through an optional `sharp` dependency, if bundles get big.

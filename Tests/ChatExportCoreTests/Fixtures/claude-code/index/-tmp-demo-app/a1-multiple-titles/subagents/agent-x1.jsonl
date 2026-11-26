@@ -1,1 +1,0 @@
-{"type":"user","uuid":"s1","parentUuid":null,"isSidechain":true,"agentId":"x1","timestamp":"2026-11-01T10:00:02.000Z","cwd":"/tmp/demo-app","message":{"role":"user","content":"Subagent task"}}

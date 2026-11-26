@@ -1,44 +1,65 @@
 # ai-chat-export
 
-A small native macOS app that turns local AI coding-assistant conversation transcripts into
-self-contained HTML files you can open in any browser, archive, or share.
+Find, preview, and export your local AI coding-assistant sessions as self-contained HTML files.
+You can do it from any MCP-capable harness, and it searches every other harness's sessions too.
 
-The first (and for now only) supported source is **Claude Code**, which keeps its transcripts under
-`~/.claude/projects/`. The architecture leaves room for other tools later. That's why the name
-isn't Claude-specific.
-
-## What it does (v1 target)
-
-1. Pick a Claude Code project. The list shows the project's real working directory, not the
-   encoded folder name.
-2. Browse that project's conversations by title, date, and first prompt. Filter them with a text
-   search.
-3. Select one or more conversations and export each to a single `.html` file with inline CSS and
-   images, so it needs no network and no other files.
-4. Set export options: include thinking, include subagent transcripts, and image size (scaled
-   down by default, full size optional).
+It reads the sessions that Claude Code, Kiro IDE, and Kiro CLI keep on disk, so a Kiro session
+can find and export the Claude Code sessions behind the same piece of work. Each export is one
+HTML file per session. The files use inline CSS and images, make no network requests, and are
+readable without JavaScript. Credentials are scrubbed before rendering.
 
 ## Status
 
-v1, the macOS app, is complete. The project is now moving to a TypeScript MCP server, which
-will let any MCP-capable AI harness search and export sessions from every harness on the
-machine. The plan is in [docs/MCP-PIVOT.md](docs/MCP-PIVOT.md). Until that work lands, `main`
-still holds the macOS app. Afterwards, the app lives only at its release tag (see below).
+**Under construction.** This is the TypeScript rewrite. It has three parts: a core library, a
+JSON-printing CLI, and an MCP server.
 
-- [docs/ROADMAP.md](docs/ROADMAP.md) lists the v1 phased plan and checklists.
-- [docs/DESIGN.md](docs/DESIGN.md) covers architecture, the data model, Claude Code transcript
-  format notes, and HTML output rules.
+- Phase 1, the scaffold, is done.
+- Search, export, and the MCP server come in the phases listed in
+  [docs/ROADMAP.md](docs/ROADMAP.md). Until then, the CLI only answers `version` and `help`.
+
+The design is in [docs/DESIGN.md](docs/DESIGN.md).
+
+What it will do:
+
+1. **Find sessions.** You can search by text, by time, or by the change you're working on. For a
+   change, it ranks the sessions that edited your changed files or made your commits, and shows
+   the evidence for each one.
+2. **Export a preview.** Each session you pick becomes a scrubbed HTML file, laid out user-first:
+   your prompts stand out, and the agent's work is collapsed.
+3. **Deliver it,** once you've checked the preview, to a folder you configure. Any separate
+   process can pick it up from there. This package never uploads anything itself.
+
+## Install
+
+The package is distributed from GitHub only, and needs Node 24 or later. There's no release of
+the TypeScript version yet. Once `v0.2.0` is tagged:
+
+```bash
+npm install -g github:zachmueller/ai-chat-export#v0.2.0
+ai-chat-export version
+```
+
+Setup snippets for Claude Code, Kiro IDE, and Kiro CLI will arrive with the MCP server. Every
+harness will launch the same command, `ai-chat-export mcp`.
+
+## Develop
+
+```bash
+git clone https://github.com/zachmueller/ai-chat-export.git
+cd ai-chat-export
+npm install          # installs dev dependencies and builds dist/
+npm test
+npm run lint
+```
 
 ## Looking for the macOS app?
 
-The SwiftUI app is preserved at the tag
+v1 was a SwiftUI app for Claude Code. It's preserved at the tag
 [`macos-app-v0.1.0`](https://github.com/zachmueller/ai-chat-export/releases/tag/macos-app-v0.1.0).
-The install steps below build it from that tag, so they keep working after `main` moves on.
+It gets no further updates.
 
-## Install (macOS app)
-
-You build it yourself from source. There's no prebuilt download. You need macOS 14 or later and
-Apple's Command Line Tools. Xcode isn't required.
+You build it yourself from source. You need macOS 14 or later and Apple's Command Line Tools.
+Xcode isn't required.
 
 ```bash
 xcode-select --install          # skip if you already have Swift (`swift --version`)
@@ -47,32 +68,19 @@ cd ai-chat-export
 scripts/install.sh
 ```
 
-Git warns that the checkout is in "detached HEAD" state. That's expected, since you're building
-a fixed release.
-
-This builds a release copy of the app and installs it to `~/Applications/AI Chat Export.app`.
-Then press ⌘Space, type "AI Chat Export", and press Return. The app also appears in Launchpad.
-
-- **Reinstall:** run `scripts/install.sh` again. If the app is running, the script quits it
-  before replacing it. The app gets no further updates.
-- **Install for all users:** `scripts/install.sh --system` installs to `/Applications`
-  instead. Your account needs write access to that folder (admin accounts have it by default).
-- **Uninstall:** `scripts/install.sh --uninstall`.
-- **Build without installing:** `scripts/bundle.sh` writes `build/AI Chat Export.app`.
-
-The app is ad-hoc signed, not notarized. macOS doesn't block it because a copy you build
-yourself isn't quarantined. If you copy the `.app` to another Mac (for example by AirDrop or as
-a download), that Mac will quarantine it and refuse to open it. Build it on each Mac instead.
-
-## Stack
-
-SwiftUI, macOS 14+, built with SwiftPM alone (no Xcode project). The only dependency beyond Apple
-frameworks is Apple's [swift-markdown](https://github.com/swiftlang/swift-markdown).
+- Git warns that the checkout is in "detached HEAD" state. That's expected, since you're
+  building a fixed release.
+- This installs `~/Applications/AI Chat Export.app`. Open it from Spotlight or Launchpad.
+- `scripts/install.sh --system` installs to `/Applications` instead, and `--uninstall` removes
+  the app.
+- The app is ad-hoc signed and not notarized, so build it on each Mac rather than copying the
+  `.app`. A copied or downloaded copy is quarantined.
 
 ## Privacy
 
-Everything runs locally. The app makes no network calls. Transcripts contain private code and
-prompts, so real transcripts must never be committed. Test fixtures are small and hand-written or
+Everything runs locally. The package makes no network calls, and the MCP server talks to its
+harness over stdio only. Transcripts contain private code and prompts, so real transcripts and
+exported HTML must never be committed. Test fixtures are small, and either hand-written or
 scrubbed.
 
 ## License
