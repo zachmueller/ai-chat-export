@@ -20,29 +20,41 @@ isn't Claude-specific.
 
 ## Status
 
-v1 is complete (roadmap Phases 0–5). The design and plan are in:
+v1, the macOS app, is complete. The project is now moving to a TypeScript MCP server, which
+will let any MCP-capable AI harness search and export sessions from every harness on the
+machine. The plan is in [docs/MCP-PIVOT.md](docs/MCP-PIVOT.md). Until that work lands, `main`
+still holds the macOS app. Afterwards, the app lives only at its release tag (see below).
 
-- [docs/ROADMAP.md](docs/ROADMAP.md) lists the phased plan and checklists.
+- [docs/ROADMAP.md](docs/ROADMAP.md) lists the v1 phased plan and checklists.
 - [docs/DESIGN.md](docs/DESIGN.md) covers architecture, the data model, Claude Code transcript
   format notes, and HTML output rules.
 
-## Install
+## Looking for the macOS app?
+
+The SwiftUI app is preserved at the tag
+[`macos-app-v0.1.0`](https://github.com/zachmueller/ai-chat-export/releases/tag/macos-app-v0.1.0).
+The install steps below build it from that tag, so they keep working after `main` moves on.
+
+## Install (macOS app)
 
 You build it yourself from source. There's no prebuilt download. You need macOS 14 or later and
 Apple's Command Line Tools. Xcode isn't required.
 
 ```bash
 xcode-select --install          # skip if you already have Swift (`swift --version`)
-git clone https://github.com/zachmueller/ai-chat-export.git
+git clone --branch macos-app-v0.1.0 https://github.com/zachmueller/ai-chat-export.git
 cd ai-chat-export
 scripts/install.sh
 ```
 
+Git warns that the checkout is in "detached HEAD" state. That's expected, since you're building
+a fixed release.
+
 This builds a release copy of the app and installs it to `~/Applications/AI Chat Export.app`.
 Then press ⌘Space, type "AI Chat Export", and press Return. The app also appears in Launchpad.
 
-- **Update:** `git pull && scripts/install.sh`. If the app is running, the script quits it
-  before replacing it.
+- **Reinstall:** run `scripts/install.sh` again. If the app is running, the script quits it
+  before replacing it. The app gets no further updates.
 - **Install for all users:** `scripts/install.sh --system` installs to `/Applications`
   instead. Your account needs write access to that folder (admin accounts have it by default).
 - **Uninstall:** `scripts/install.sh --uninstall`.

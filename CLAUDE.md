@@ -6,6 +6,9 @@ self-contained HTML. Read these before making changes:
 - [docs/DESIGN.md](docs/DESIGN.md) is the source of truth for architecture, the normalized model,
   Claude Code format notes and parsing rules, HTML and image rules, and the decision log.
 - [docs/ROADMAP.md](docs/ROADMAP.md) is the phased plan. Check items off as they land.
+- [docs/MCP-PIVOT.md](docs/MCP-PIVOT.md) is the agreed spec for replacing the macOS app with a
+  TypeScript MCP server. Where it conflicts with the two docs above, it wins. Its content moves
+  into them during the pivot.
 
 ## Rules
 
