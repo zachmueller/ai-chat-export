@@ -1101,14 +1101,17 @@ previewed bundle is in the delivery directory.
 
 ### Preview, then deliver
 
-1. **Preview.** `export_sessions` scrubs and renders the chosen sessions into a new bundle. The
-   bundle goes in `out_dir` when one is given, otherwise in a new temp directory.
+1. **Preview.** `export_sessions` scrubs and renders the chosen sessions into a new bundle
+   directory. That directory goes inside `out_dir` when one is given (created if missing),
+   otherwise inside a new temp directory. `out_dir` is a parent, so several previews can share
+   it.
    - It never writes inside `[export] dir`, and an `out_dir` there is refused.
    - It returns a preview summary for the user to check.
 2. **Deliver.** `deliver_bundle(bundle_path)` moves a previewed bundle into `[export] dir`, where
    a publisher picks it up. Before moving anything it checks that:
    - the manifest passes schema validation
-   - `bundle_digest` still matches, so nothing changed after the preview
+   - `bundle_digest` and every file's `sha256` still match, and there are no stray files, so
+     nothing changed after the preview (`verifyBundle` in `export.ts`)
    - `[export] dir` is configured, and fails with a message saying to set it if not
 
    It copies the bundle into a `.partial-<name>` sibling inside the target, renames it into
@@ -1139,10 +1142,17 @@ version and gets a decision-log entry.
 | `adhoc` | `label`, `description` (ad-hoc bundles) |
 | `created_at`, `generator` | Generator name and version |
 | `created_by` | Optional, and never filled in automatically |
-| `sessions[]` | `file`, `store`, `format`, `session_id`, `title`, `cwd`, `git_branch`, `started_at`, `updated_at`, `exported_at`, `user_turns`, `models`, `overlap`, `signals`, `redactions`, `images` |
+| `sessions[]` | `file`, `sha256` (of the file's bytes), `store`, `format`, `session_id`, `title`, `cwd`, `git_branch`, `started_at`, `updated_at`, `exported_at`, `user_turns`, `models`, `overlap`, `signals` (null until search lands), `redactions`, `images` |
 | `extensions` | The `metadata` argument, copied untouched, so a publisher can receive details such as a review id without a schema change |
-| `bundle_digest` | SHA-256 over every session file plus the manifest with `bundle_digest` removed |
+| `bundle_digest` | `sha256:<hex>` of the canonical manifest without `bundle_digest`. Each session entry carries its file's `sha256`, so this one digest covers every file. |
 
+- **Checking a bundle in any language:**
+  1. Hash each listed file and compare it with its entry's `sha256`.
+  2. Make sure there are no files other than those and `manifest.json`.
+  3. Drop `bundle_digest` from the manifest and serialize the rest canonically: keys sorted at
+     every level and no whitespace, which is what Python's
+     `json.dumps(m, sort_keys=True, separators=(",", ":"), ensure_ascii=False)` produces.
+  4. Compare `sha256:` plus the hex digest of those UTF-8 bytes with `bundle_digest`.
 - **`overlap`** is the session's span intersected with the span of the change's commit author
   times. It's null when they don't meet, for example a planning session before the first commit.
 - **What a publisher owns:** remote layout, remote manifests, append-only merging across exports,
