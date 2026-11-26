@@ -31,7 +31,7 @@ import {
   truthy,
   typeName,
   withoutUndefined,
-} from './kiro-common.js';
+} from './common.js';
 
 const FORMAT: Format = 'kiro-cli-v2';
 

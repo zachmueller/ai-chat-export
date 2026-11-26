@@ -1,5 +1,6 @@
-// Helpers shared by the two Kiro sources. They reproduce the Python engine's semantics where
-// JavaScript differs: truthiness, `os.path.normpath`, and lenient-but-not-forgiving base64.
+// Helpers shared by the sources. They reproduce the Python engine's semantics where JavaScript
+// differs: truthiness, `os.path.normpath`, and lenient-but-not-forgiving base64. Also the check
+// that an id from a transcript is safe to use as a file name.
 
 import { closeSync, openSync, readSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -124,4 +125,12 @@ export function withoutUndefined<T extends object>(obj: T): T {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) if (value !== undefined) out[key] = value;
   return out as T;
+}
+
+/**
+ * An id taken from a transcript that will become part of a file name must be one plain path
+ * component: no separators and no `..`, so a crafted id can't open a file elsewhere.
+ */
+export function isSafeId(id: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) && !id.includes('..');
 }

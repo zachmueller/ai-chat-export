@@ -35,6 +35,7 @@ import {
   truncate,
 } from '../model.js';
 import type { SourceOptions, TranscriptSource } from './base.js';
+import { b64decode, isSafeId } from './common.js';
 import { LoadedFile, cacheHome, home, iterJsonl, readJson, statOrUndefined } from './base.js';
 import * as markup from './claude-markup.js';
 import type { JsonObject } from './json.js';
@@ -640,6 +641,8 @@ class TurnBuilder {
     if (directory === undefined || this.parser.depth >= MAX_SUBAGENT_DEPTH) return undefined;
     const agentId = asString(asObject(toolUseResult)?.agentId) ?? this.agentIdsByTool.get(useId);
     if (!agentId || this.parser.ancestors.has(agentId)) return undefined;
+    // The id comes from the transcript and becomes a file name (see isSafeId).
+    if (!isSafeId(agentId)) return undefined;
     const file = join(directory, `agent-${agentId}.jsonl`);
     if (!isFile(file)) return undefined;
     const meta = asObject(readJson(join(directory, `agent-${agentId}.meta.json`))) ?? {};
@@ -684,11 +687,11 @@ function imageBlock(block: JsonObject): Block {
   const source = asObject(block.source) ?? {};
   const data = source.data;
   if (source.type === 'base64' && typeof data === 'string') {
-    // Node's decoder is lenient: it skips characters outside the alphabet and missing padding.
-    const raw = Buffer.from(data, 'base64');
-    if (raw.length > 0) {
-      const media = asString(source.media_type) ?? 'image/png';
-      return image(media, new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+    // Decoded like Python's b64decode: bad padding or non-ASCII data gives the placeholder,
+    // where Node's own decoder would silently return partial bytes.
+    const raw = b64decode(data);
+    if (raw !== undefined && raw.length > 0) {
+      return image(asString(source.media_type) ?? 'image/png', raw);
     }
   }
   return textBlock('[Image not available]');

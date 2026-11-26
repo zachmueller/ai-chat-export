@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { b64decode, normpath, readLines, resolveAgainst } from '../src/core/sources/kiro-common.js';
+import { b64decode, normpath, readLines, resolveAgainst } from '../src/core/sources/common.js';
 import { KiroV3Source } from '../src/core/sources/kiro-v3.js';
 import {
   context,
@@ -499,7 +499,7 @@ describe('robustness', () => {
 // ---------------------------------------------------------------------------------------------
 // Shared helpers that stand in for Python behavior (expectations computed with CPython)
 
-describe('kiro-common', () => {
+describe('sources/common', () => {
   const decoded = (s: string): string | undefined => {
     const bytes = b64decode(s);
     return bytes === undefined ? undefined : Buffer.from(bytes).toString('latin1');

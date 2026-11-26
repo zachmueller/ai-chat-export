@@ -1,5 +1,5 @@
 // Claude Code source: the Python engine's parse and index expectations, carried over unchanged.
-import { appendFileSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
@@ -477,5 +477,86 @@ describe('index', () => {
     const fresh = new SessionIndexCache(cachePath);
     expect(Object.keys(fresh.entries['claude-work'] ?? {})).toHaveLength(8);
     expect(Object.keys(fresh.entries['claude-code'] ?? {})).toHaveLength(8);
+  });
+});
+
+describe('untrusted agent ids', () => {
+  test('never opens a subagent file outside subagents/', () => {
+    const dir = tempDir();
+    const session = join(dir, 's');
+    mkdirSync(join(session, 'subagents', 'agent-x'), { recursive: true });
+    // Where `subagents/agent-x/../../../outside.jsonl` would land without the id check.
+    writeFileSync(
+      join(dir, 'outside.jsonl'),
+      `${JSON.stringify({ type: 'user', uuid: 'o1', parentUuid: null, isSidechain: true, timestamp: '2026-11-15T10:00:00.000Z', message: { role: 'user', content: 'outside' } })}\n`,
+    );
+    const records = [
+      {
+        type: 'user',
+        uuid: 'u1',
+        parentUuid: null,
+        isSidechain: false,
+        timestamp: '2026-11-15T10:00:00.000Z',
+        cwd: '/tmp/demo',
+        message: { role: 'user', content: 'Go' },
+      },
+      {
+        type: 'assistant',
+        uuid: 'a1',
+        parentUuid: 'u1',
+        isSidechain: false,
+        timestamp: '2026-11-15T10:00:01.000Z',
+        apiBlockIndex: 0,
+        message: {
+          id: 'm1',
+          role: 'assistant',
+          model: 'claude-opus-5-5',
+          content: [{ type: 'tool_use', id: 'T1', name: 'Agent', input: { description: 'x' } }],
+        },
+      },
+      {
+        type: 'user',
+        uuid: 'r1',
+        parentUuid: 'a1',
+        isSidechain: false,
+        timestamp: '2026-11-15T10:00:02.000Z',
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'T1', content: 'launched' }],
+        },
+        toolUseResult: { agentId: 'x/../../../outside' },
+      },
+    ];
+    const file = join(dir, 's.jsonl');
+    writeFileSync(file, `${records.map((r) => JSON.stringify(r)).join('\n')}\n`);
+    const c = new TranscriptParser(session).parseFile(file, 's');
+    const use = c.turns[1]?.blocks[0];
+    expect(use?.kind).toBe('toolUse');
+    expect(use?.kind === 'toolUse' && use.result?.subagent).toBeFalsy();
+  });
+
+  test('shows broken base64 image data as unavailable, like the Python engine', () => {
+    const dir = tempDir();
+    const file = join(dir, 's.jsonl');
+    const record = {
+      type: 'user',
+      uuid: 'u1',
+      parentUuid: null,
+      isSidechain: false,
+      timestamp: '2026-11-15T10:00:00.000Z',
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo' },
+          },
+        ],
+      },
+    };
+    writeFileSync(file, `${JSON.stringify(record)}\n`);
+    expect(describeTurns(new TranscriptParser().parseFile(file, 's').turns)).toEqual([
+      'user: text([Image not available])',
+    ]);
   });
 });

@@ -43,7 +43,8 @@ import {
   truthy,
   typeName,
   withoutUndefined,
-} from './kiro-common.js';
+  isSafeId,
+} from './common.js';
 
 const FORMAT: Format = 'kiro-v3';
 
@@ -70,8 +71,6 @@ const KNOWN_TYPES = new Set([
 
 const EDIT_TOOLS = new Set(['str_replace', 'fs_write']);
 const MAX_SUBAGENT_DEPTH = 3;
-/** A subagent id usable as a file name: no separators, no `..`. */
-const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FIRST_PROMPT_LIMIT = 1000;
 
 const isDir = (p: string): boolean => statOrUndefined(p)?.isDirectory() ?? false;
@@ -526,7 +525,7 @@ class LogParser {
   private subagent(subId: string, p: JsonObject, at: Date | undefined): Subagent | undefined {
     // The id comes from the transcript, so it must be one plain path component: a crafted
     // `../x` must not open a file outside `sub-executions/`.
-    if (!SAFE_ID.test(subId)) return undefined;
+    if (!isSafeId(subId)) return undefined;
     const file = join(this.folder, 'sub-executions', `${subId}.jsonl`);
     if (this.depth >= MAX_SUBAGENT_DEPTH || this.ancestors.includes(subId) || !isFile(file)) {
       return undefined;
