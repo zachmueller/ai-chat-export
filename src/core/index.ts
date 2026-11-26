@@ -17,4 +17,6 @@ export {
 } from './render/html.js';
 export { problems as htmlProblems } from './render/check.js';
 export * from './export.js';
+export * from './config.js';
+export { parseDuration } from './search/dates.js';
 export { availableSources, defaultSources } from './sources/registry.js';

@@ -102,20 +102,28 @@ The Python engine is the reference. Each module was ported together with its tes
 
 ## Phase 3: stores and configuration
 
-- [ ] `config.ts`, built on `smol-toml`:
+- [x] `config.ts`, built on `smol-toml`:
   - lookup order: `--config`, then `CHAT_EXPORT_CONFIG`, then XDG
   - `auto_discover`, `[[store]]`, `enabled`, `path_map`, `[search]`, `[export] dir`, and
     `[scrub] patterns`
   - config problems become warnings and never stop startup
-- [ ] Store names in refs, and resolution across two stores of the same format.
-- [ ] Scrub patterns, with the load-time speed check (reject over 50 ms).
-- [ ] CLI: `stores`.
-- [ ] Tests:
-  - the defaults
-  - an override, an extra store, and a disabled store
-  - `path_map`
-  - scrub patterns, including a rejected one
+- [x] Store names in refs, and resolution across two stores of the same format.
+- [x] `applyPathMap`: the longest prefix wins, on component boundaries. Search uses it in
+      Phase 4.
+- [x] Scrub patterns: compile check, empty-match check, and a `node:vm` deadline speed check
+      (reject over 50 ms).
+- [x] The scrubber also covers paths, the branch, and `filesWritten`.
+- [x] CLI: `stores`, plus `--config` on every command. `export` and `smoke` use the configured
+      stores, scrub patterns, and delivery directory, and pass config warnings through.
+- [x] Tests:
+  - the defaults and the lookup order
+  - an override, an extra store, a disabled store, and `auto_discover = false`
   - every warning case
+  - `path_map`
+  - scrub patterns, including catastrophic and empty-matching ones
+  - refs across two stores
+  - CLI `stores` and `export` with a config file
+- [x] Tests isolate `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` (`test/support/setup.ts`).
 
 ## Phase 4: search
 

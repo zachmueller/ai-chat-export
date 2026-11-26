@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
+import { availableSourcesFor, loadConfig, storeStatus, type Config } from './core/config.js';
 import {
-  availableSources,
+  BUILT_IN_RULES,
   ExportError,
   exportSessions,
   findSession,
@@ -27,7 +28,6 @@ const defaultIO: CliIO = {
 
 /** Commands from docs/ROADMAP.md that aren't built yet, with the phase that builds them. */
 const PLANNED: Record<string, number> = {
-  stores: 3,
   find: 4,
   outline: 4,
   deliver: 5,
@@ -43,9 +43,13 @@ Commands:
       --description TEXT   one-line description, kept in the manifest
       --meta KEY=VALUE     copied into the manifest's extensions (repeatable)
       --no-thinking --no-subagents --no-truncate
+  stores                 the resolved stores, where each came from, and config warnings
   smoke                  parse and render every local session; counts only
   version                print the version as JSON
   help                   show this help
+
+Every command except version and help takes --config PATH (default: $CHAT_EXPORT_CONFIG, then
+~/.config/ai-chat-export/config.toml; the file is optional).
 
 A REF is <store>:<id prefix>, e.g. claude-code:0e75e567, or a bare id prefix.
 Planned (see docs/ROADMAP.md): ${Object.keys(PLANNED).join(', ')}
@@ -84,10 +88,16 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
         return 0;
       case 'export':
         return exportCommand(rest, io);
-      case 'smoke':
-        if (rest.length > 0) throw new UsageError('smoke takes no arguments');
-        json(io, smoke(availableSources()));
+      case 'stores': {
+        const { config } = parseCommon(rest);
+        json(io, storesReport(config));
         return 0;
+      }
+      case 'smoke': {
+        const { config } = parseCommon(rest);
+        json(io, { ...smoke(availableSourcesFor(config)), warnings: config.warnings });
+        return 0;
+      }
     }
   } catch (e) {
     if (e instanceof UsageError || isParseArgsError(e)) {
@@ -118,12 +128,55 @@ function isParseArgsError(e: unknown): boolean {
   return typeof code === 'string' && code.startsWith('ERR_PARSE_ARGS_');
 }
 
+/** Parses a command that takes only `--config`, and loads the config. */
+function parseCommon(args: string[]): { config: Config } {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    strict: true,
+    options: { config: { type: 'string' } },
+  });
+  if (positionals.length > 0)
+    throw new UsageError(`unexpected arguments: ${positionals.join(' ')}`);
+  return { config: loadConfig(values.config !== undefined ? { path: values.config } : {}) };
+}
+
+function storesReport(config: Config) {
+  return {
+    config: {
+      file: config.file ?? null,
+      auto_discover: config.autoDiscover,
+      warnings: config.warnings,
+    },
+    stores: config.stores.map((spec) => {
+      const status = storeStatus(spec);
+      return {
+        name: spec.name,
+        format: spec.format,
+        root: spec.root,
+        origin: spec.origin,
+        status,
+        path_map: Object.fromEntries(spec.pathMap),
+      };
+    }),
+    search: {
+      default_base: config.search.defaultBase ?? null,
+      window_days: config.search.windowDays,
+      pad: config.search.pad,
+      default_limit: config.search.defaultLimit,
+    },
+    export: { dir: config.export.dir ?? null },
+    scrub_patterns: config.scrub.patterns.map((p) => p.name),
+  };
+}
+
 function exportCommand(args: string[], io: CliIO): number {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
     strict: true,
     options: {
+      config: { type: 'string' },
       out: { type: 'string' },
       label: { type: 'string' },
       description: { type: 'string' },
@@ -145,20 +198,23 @@ function exportCommand(args: string[], io: CliIO): number {
     includeSubagents: !values['no-subagents'],
     truncateToolOutput: !values['no-truncate'],
   };
-  const sources = availableSources();
+  const config = loadConfig(values.config !== undefined ? { path: values.config } : {});
+  const sources = availableSourcesFor(config);
   const selections = positionals.map((ref) => findSession(ref, sources));
   const renderer = new HtmlRenderer(options);
+  const rules = [...BUILT_IN_RULES, ...config.scrub.patterns];
   const preview = exportSessions(
     {
       selections,
       ...(values.out !== undefined ? { outDir: values.out } : {}),
+      ...(config.export.dir !== undefined ? { exportDir: config.export.dir } : {}),
       ...(values.label !== undefined ? { label: values.label } : {}),
       ...(values.description !== undefined ? { description: values.description } : {}),
       metadata,
     },
-    { scrub: (c) => scrub(c), render: (c, change) => renderer.render(c, change) },
+    { scrub: (c) => scrub(c, rules), render: (c, change) => renderer.render(c, change) },
   );
-  json(io, preview);
+  json(io, { ...preview, warnings: [...config.warnings, ...preview.warnings] });
   return 0;
 }
 

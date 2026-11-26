@@ -677,7 +677,7 @@ takes 2.2 s, about the same as the Python engine. The largest session (19.8 MB) 
 Parsed conversations aren't cached. Each search parses again, and a few seconds is fine for this
 workflow.
 
-## Stores and configuration (planned)
+## Stores and configuration
 
 The config is optional and sits on top of auto-discovery. With no config file, every default
 store that exists on the machine is searched.
@@ -717,8 +717,7 @@ root     = "~/mnt/devbox/.kiro/sessions"
 path_map = { "/home/me/src" = "/Users/me/src" }
 
 [[store]]
-name    = "kiro-cli-v2"
-format  = "kiro-cli-v2"
+name    = "kiro-cli-v2"                # a default's name: format and root may be left out
 enabled = false                      # never search this store
 
 [search]
@@ -731,16 +730,22 @@ default_limit = 15
 dir = "~/chat-exports/outbox"        # delivery target for deliver_bundle; previews always go to temp
 
 [scrub]
-patterns = [                         # extra redaction rules: name and regex
+patterns = [                         # extra redaction rules: name, regex, optional flags (imsu)
   { name = "internal-token", regex = "itk_[A-Za-z0-9]{32}" },
+  { name = "ticket", regex = "secret-ticket-[0-9]+", flags = "i" },
 ]
 ```
 
 **Store rules**
 - Names match `[a-z0-9][a-z0-9-]*` and must be unique. A configured store with the same name as a
-  default replaces the default.
-- `path_map` rewrites path prefixes in a session's `cwd`, workspace paths, and written-file paths
-  before any repo matching. Without it, sessions from another machine never match a local repo.
+  default replaces the default. For a default's name, `format` and `root` may be left out, which
+  is how `enabled = false` turns a default store off. With `auto_discover = false`, only
+  configured stores exist.
+- **`path_map` maps paths for matching only.** Search uses it to rewrite path prefixes in a
+  session's `cwd`, workspace paths, and written-file paths before repo matching. Without it,
+  sessions from another machine never match a local repo. The longest prefix wins, and it must
+  end on a path component (`/home/me` doesn't match `/home/meow`). Exports still show paths as
+  the harness recorded them.
 - `root` expands `~`. A root that doesn't exist reports `missing` and isn't an error.
 - **Stores are fixed when the server starts.** No tool argument takes a store path, so an agent
   can't point the server at an arbitrary directory.
@@ -748,16 +753,29 @@ patterns = [                         # extra redaction rules: name and regex
 **Scrub patterns**
 - `[scrub] patterns` run after the built-in rules. Each redacts as `[redacted: <name>]` and is
   counted under its name.
-- A pattern that doesn't compile is skipped with a warning.
-- Each pattern is timed against a long synthetic string when it loads. One that takes over 50 ms
-  is rejected with a warning, so a slow regex can't stall every search.
+- Patterns use JavaScript regex syntax. Python-style inline flags such as a leading `(?i)` don't
+  compile, so use `flags = "i"` instead.
+- A pattern is skipped with a warning when:
+  - it doesn't compile
+  - it can match an empty string, which would put a redaction mark between every character
+  - it's too slow
+- **The speed check.** When the config loads, each pattern runs against long synthetic strings
+  that make backtracking blow up. It runs in a `node:vm` context with a deadline, so a
+  catastrophic pattern such as `(a+)+$` is cut off rather than hanging. Taking over 50 ms means
+  rejection.
+- The check can't prove a pattern is fast on every input, but it catches the usual culprits.
 
 **Config problems**
 - Problems become **warnings** in every search and export result, and the rest of the config
   still applies. That covers unknown keys, bad format names, duplicate names, and bad patterns.
-- A bad config never stops the server from starting.
+- A bad config never stops the server from starting. That includes a missing `--config` file
+  and invalid TOML, both of which give a warning and the defaults.
+- `ai-chat-export stores` shows the resolved stores, where each came from (`default` or
+  `config`), whether each is `ok`, `missing`, or `disabled`, and the warnings.
 
 `CHAT_EXPORT_HOME`, which tests use to fake `$HOME`, applies to every default path.
+`test/support/setup.ts` points `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` at a throwaway directory
+for every test, so no test reads the real config or writes the real cache.
 
 ## Search (planned)
 
@@ -948,8 +966,9 @@ It's scrubbed like search results.
 ## Scrubbing
 
 `scrub.ts` runs on the normalized model **before rendering**. It walks every text field:
+- the title, `cwd`, workspace paths, and git branch
 - user and assistant text
-- tool inputs (every JSON string value)
+- tool inputs (every JSON string value), call labels, and the paths in `filesWritten`
 - tool results
 - subagents
 - notifications
@@ -1403,3 +1422,7 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | Behavior parity where JavaScript differs from Python: CPython-compatible base64 decoding, `posixpath.normpath`, Unicode-aware word boundaries in scrub rules, and Python's half-to-even rounding in the renderer | Redaction counts, placeholders, and paths then match the reference engine exactly, so the real-data comparison stays meaningful. |
 | 2026-11-27 | Kiro CLI v2 displays as "Kiro CLI (v2)" | The CLI's v3 engine writes the `kiro-v3` format, so "Kiro CLI" alone would mislabel those sessions' sibling format. |
 | 2026-11-27 | Delete the parity check once all local sessions matched | All 180 matched. From here on, this repo's own fixtures and real-data run are the reference, not the Python engine. |
+| 2026-11-27 | `path_map` is applied by search only, and exports show recorded paths | It exists so sessions from another machine match a local repo. Rewriting what the HTML shows would misstate where the work happened. |
+| 2026-11-27 | User scrub patterns are checked at load time: compile, no empty matches, and a `node:vm` deadline on adversarial strings | A JavaScript regex can't be interrupted once it runs on the main thread, so a catastrophic pattern must be caught before it reaches real transcripts. |
+| 2026-11-27 | The scrubber also covers `cwd`, workspace paths, the git branch, and `filesWritten` | They appear in the header, the "Edited N files" lines, and the manifest. A user pattern for an internal hostname in a path has to reach them. |
+| 2026-11-27 | Tests run with a throwaway `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` | No test may read the user's real config or write the real cache. |

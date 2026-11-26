@@ -127,6 +127,23 @@ describe('scrub', () => {
     expect(JSON.stringify(c)).not.toContain(k);
   });
 
+  it('reaches paths, the branch and written-file paths', () => {
+    const rules = [{ name: 'host', regex: /build-host-\d+/ }];
+    const use = toolUse('t', 'Write', { file_path: '/mnt/build-host-7/a.py' });
+    use.filesWritten.push('/mnt/build-host-7/a.py');
+    const c = conversationForTest({
+      cwd: '/mnt/build-host-7',
+      paths: ['/mnt/build-host-7', '/tmp/other'],
+      gitBranch: 'fix/build-host-7',
+      turns: [{ id: '1', role: 'assistant', blocks: [use] }],
+    });
+    expect(scrub(c, rules)).toEqual({ host: 5 });
+    expect(c.cwd).toBe('/mnt/[redacted: host]');
+    expect(c.paths).toEqual(['/mnt/[redacted: host]', '/tmp/other']);
+    expect(c.gitBranch).toBe('fix/[redacted: host]');
+    expect(use.filesWritten).toEqual(['/mnt/[redacted: host]/a.py']);
+  });
+
   it('leaves absent optional fields absent', () => {
     const use = toolUse('t', 'Bash', { command: 'ls' });
     const c = conversationForTest({

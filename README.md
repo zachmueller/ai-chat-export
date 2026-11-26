@@ -17,8 +17,9 @@ JSON-printing CLI, and an MCP server.
   and preview bundles.
 - The CLI can already export sessions to a preview bundle (`ai-chat-export export REF ...`) and
   smoke-test every local session (`ai-chat-export smoke`).
-- Configuration, search, and the MCP server come in the phases listed in
-  [docs/ROADMAP.md](docs/ROADMAP.md).
+- Stores are found automatically. An optional config file adds or overrides stores, adds scrub
+  patterns, and sets the delivery directory (see [Configure](#configure)).
+- Search and the MCP server come in the phases listed in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -44,6 +45,35 @@ ai-chat-export version
 
 Setup snippets for Claude Code, Kiro IDE, and Kiro CLI will arrive with the MCP server. Every
 harness will launch the same command, `ai-chat-export mcp`.
+
+## Configure
+
+No configuration is needed: every default store that exists is searched. These are
+`~/.claude/projects`, `~/.kiro/sessions`, and `~/.kiro/sessions/cli`.
+
+To change that, create `~/.config/ai-chat-export/config.toml`. You can also point
+`CHAT_EXPORT_CONFIG` or `--config` somewhere else. Every harness then reads the same file.
+
+```toml
+[[store]]                     # a second Claude Code profile
+name   = "claude-work"
+format = "claude-code"
+root   = "~/.claude-work/projects"
+
+[[store]]                     # turn a default store off
+name    = "kiro-cli-v2"
+enabled = false
+
+[scrub]                       # extra redaction rules on top of the built-in credential rules
+patterns = [{ name = "internal-token", regex = "itk_[A-Za-z0-9]{32}" }]
+
+[export]
+dir = "~/chat-exports/outbox" # where checked previews are delivered for a publisher to pick up
+```
+
+`ai-chat-export stores` shows the stores it resolved, and any problems with the file. Problems
+are warnings: a bad config never stops the tool. The full reference is in
+[docs/DESIGN.md](docs/DESIGN.md#stores-and-configuration).
 
 ## Develop
 

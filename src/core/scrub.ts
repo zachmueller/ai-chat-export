@@ -149,6 +149,11 @@ export class Scrubber {
 
   conversation(c: Conversation): Conversation {
     c.title = this.text(c.title);
+    // Paths and the branch show in the header, the "Edited N files" lines and the manifest, so
+    // a user pattern aimed at, say, an internal hostname in a path must reach them too.
+    setOptional(c, 'cwd', this.optional(c.cwd));
+    setOptional(c, 'gitBranch', this.optional(c.gitBranch));
+    c.paths = c.paths.map((p) => this.text(p));
     this.turns(c.turns);
     return c;
   }
@@ -167,6 +172,7 @@ export class Scrubber {
       case 'toolUse':
         block.input = this.json(block.input);
         setOptional(block, 'title', this.optional(block.title));
+        block.filesWritten = block.filesWritten.map((p) => this.text(p));
         if (block.result !== undefined) this.result(block.result);
         break;
       case 'toolResult':
