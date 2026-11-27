@@ -1,16 +1,26 @@
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { availableSourcesFor, loadConfig, storeStatus, type Config } from './core/config.js';
+import { exportWithConfig } from './core/actions.js';
 import {
-  BUILT_IN_RULES,
+  availableSourcesFor,
+  loadConfig,
+  sourcesFor,
+  storeStatus,
+  type Config,
+} from './core/config.js';
+import {
+  DateError,
   ExportError,
-  exportSessions,
-  findSession,
+  findSessions,
+  GitError,
   HtmlRenderer,
   htmlProblems,
   iterToolUses,
-  scrub,
+  SearchError,
+  sessionOutline,
   SessionNotFound,
   VERSION,
+  type FindRequest,
   type RenderOptions,
   type TranscriptSource,
 } from './core/index.js';
@@ -28,8 +38,6 @@ const defaultIO: CliIO = {
 
 /** Commands from docs/ROADMAP.md that aren't built yet, with the phase that builds them. */
 const PLANNED: Record<string, number> = {
-  find: 4,
-  outline: 4,
   deliver: 5,
   mcp: 5,
 };
@@ -37,12 +45,25 @@ const PLANNED: Record<string, number> = {
 const USAGE = `Usage: ai-chat-export <command> [options]
 
 Commands:
+  find                   ranked candidate sessions, with the reasons for each
+      --repo PATH          only sessions in this repo (and its worktrees)
+      --change             rank by the current branch's change (needs --repo; default: this dir)
+        --base REF --pad 48h --untracked --no-uncommitted
+      --query TEXT         every term must appear; "quoted phrases" match as a unit
+      --scope user|all     search user text (default) or everything
+      --since D --until D  ISO date or date-time, 48h/7d, now, today, yesterday
+      --store NAME         only this store (repeatable)
+      --limit N            rows to return (default 15, at most 50)
+      --session-id ID      flag this session as the current one
+  outline REF            a session's prompts, files written and commits
+      --repo PATH          show files relative to this repo
   export REF [REF ...]   scrub and render sessions into a new preview bundle
       --out DIR            parent directory for the bundle (default: a new temp directory)
       --label TEXT         bundle label (also names the bundle directory)
       --description TEXT   one-line description, kept in the manifest
       --meta KEY=VALUE     copied into the manifest's extensions (repeatable)
       --no-thinking --no-subagents --no-truncate
+      --change --repo PATH [--base REF]   record the change and each session's signals
   stores                 the resolved stores, where each came from, and config warnings
   smoke                  parse and render every local session; counts only
   version                print the version as JSON
@@ -88,6 +109,10 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
         return 0;
       case 'export':
         return exportCommand(rest, io);
+      case 'find':
+        return findCommand(rest, io);
+      case 'outline':
+        return outlineCommand(rest, io);
       case 'stores': {
         const { config } = parseCommon(rest);
         json(io, storesReport(config));
@@ -110,6 +135,14 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
     }
     if (e instanceof ExportError) {
       error(io, 'export_failed', e.message);
+      return 1;
+    }
+    if (e instanceof SearchError || e instanceof DateError) {
+      error(io, 'invalid_request', e.message);
+      return 2;
+    }
+    if (e instanceof GitError) {
+      error(io, 'git_failed', e.message);
       return 1;
     }
     throw e;
@@ -170,6 +203,95 @@ function storesReport(config: Config) {
   };
 }
 
+function loadFrom(values: { config?: string | undefined }): Config {
+  return loadConfig(values.config !== undefined ? { path: values.config } : {});
+}
+
+function findCommand(args: string[], io: CliIO): number {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    strict: true,
+    options: {
+      config: { type: 'string' },
+      repo: { type: 'string' },
+      change: { type: 'boolean' },
+      base: { type: 'string' },
+      pad: { type: 'string' },
+      untracked: { type: 'boolean' },
+      'no-uncommitted': { type: 'boolean' },
+      query: { type: 'string' },
+      scope: { type: 'string' },
+      since: { type: 'string' },
+      until: { type: 'string' },
+      store: { type: 'string', multiple: true },
+      limit: { type: 'string' },
+      'session-id': { type: 'string' },
+    },
+  });
+  if (positionals.length > 0)
+    throw new UsageError(`unexpected arguments: ${positionals.join(' ')}`);
+  const changeOnly = ['base', 'pad', 'untracked', 'no-uncommitted'] as const;
+  if (!values.change && changeOnly.some((k) => values[k] !== undefined)) {
+    throw new UsageError('--base, --pad, --untracked and --no-uncommitted need --change');
+  }
+  if (values.scope !== undefined && values.scope !== 'user' && values.scope !== 'all') {
+    throw new UsageError('--scope must be user or all');
+  }
+  let limit: number | undefined;
+  if (values.limit !== undefined) {
+    limit = Number(values.limit);
+    if (!Number.isInteger(limit)) throw new UsageError('--limit must be a whole number');
+  }
+  const repoPath = values.repo ?? (values.change ? process.cwd() : undefined);
+  const request: FindRequest = {
+    ...(repoPath !== undefined ? { repoPath: resolvePath(repoPath) } : {}),
+    ...(values.change
+      ? {
+          change: {
+            ...(values.base !== undefined ? { base: values.base } : {}),
+            ...(values.pad !== undefined ? { pad: values.pad } : {}),
+            includeUntracked: values.untracked === true,
+            includeUncommitted: !values['no-uncommitted'],
+          },
+        }
+      : {}),
+    ...(values.query !== undefined ? { query: values.query } : {}),
+    ...(values.scope !== undefined ? { scope: values.scope as 'user' | 'all' } : {}),
+    ...(values.since !== undefined ? { since: values.since } : {}),
+    ...(values.until !== undefined ? { until: values.until } : {}),
+    ...(values.store !== undefined ? { stores: values.store } : {}),
+    ...(limit !== undefined ? { limit } : {}),
+    ...(values['session-id'] !== undefined ? { sessionId: values['session-id'] } : {}),
+  };
+  json(io, findSessions(request, { config: loadFrom(values) }));
+  return 0;
+}
+
+function outlineCommand(args: string[], io: CliIO): number {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    strict: true,
+    options: { config: { type: 'string' }, repo: { type: 'string' } },
+  });
+  if (positionals.length !== 1) throw new UsageError('outline takes exactly one session REF');
+  const config = loadFrom(values);
+  json(
+    io,
+    sessionOutline(positionals[0] as string, {
+      config,
+      sources: sourcesFor(config).filter((s) => s.available()),
+      ...(values.repo !== undefined ? { repoPath: resolvePath(values.repo) } : {}),
+    }),
+  );
+  return 0;
+}
+
+function resolvePath(p: string): string {
+  return resolve(p);
+}
+
 function exportCommand(args: string[], io: CliIO): number {
   const { values, positionals } = parseArgs({
     args,
@@ -184,9 +306,15 @@ function exportCommand(args: string[], io: CliIO): number {
       'no-thinking': { type: 'boolean' },
       'no-subagents': { type: 'boolean' },
       'no-truncate': { type: 'boolean' },
+      change: { type: 'boolean' },
+      repo: { type: 'string' },
+      base: { type: 'string' },
     },
   });
   if (positionals.length === 0) throw new UsageError('export needs at least one session REF');
+  if (!values.change && (values.repo !== undefined || values.base !== undefined)) {
+    throw new UsageError('--repo and --base need --change');
+  }
   const metadata: Record<string, string> = {};
   for (const pair of values.meta ?? []) {
     const eq = pair.indexOf('=');
@@ -198,23 +326,26 @@ function exportCommand(args: string[], io: CliIO): number {
     includeSubagents: !values['no-subagents'],
     truncateToolOutput: !values['no-truncate'],
   };
-  const config = loadConfig(values.config !== undefined ? { path: values.config } : {});
-  const sources = availableSourcesFor(config);
-  const selections = positionals.map((ref) => findSession(ref, sources));
-  const renderer = new HtmlRenderer(options);
-  const rules = [...BUILT_IN_RULES, ...config.scrub.patterns];
-  const preview = exportSessions(
+  const preview = exportWithConfig(
     {
-      selections,
+      refs: positionals,
       ...(values.out !== undefined ? { outDir: values.out } : {}),
-      ...(config.export.dir !== undefined ? { exportDir: config.export.dir } : {}),
       ...(values.label !== undefined ? { label: values.label } : {}),
       ...(values.description !== undefined ? { description: values.description } : {}),
       metadata,
+      options,
+      ...(values.change
+        ? {
+            change: {
+              repoPath: resolvePath(values.repo ?? process.cwd()),
+              ...(values.base !== undefined ? { base: values.base } : {}),
+            },
+          }
+        : {}),
     },
-    { scrub: (c) => scrub(c, rules), render: (c, change) => renderer.render(c, change) },
+    loadFrom(values),
   );
-  json(io, { ...preview, warnings: [...config.warnings, ...preview.warnings] });
+  json(io, preview);
   return 0;
 }
 

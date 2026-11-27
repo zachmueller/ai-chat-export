@@ -127,28 +127,38 @@ The Python engine is the reference. Each module was ported together with its tes
 
 ## Phase 4: search
 
-- [ ] `search/git.ts`:
+- [x] `search/git.ts`:
   - repo root and worktrees
   - base resolution (argument, then config, then origin/HEAD, then fallback)
-  - merge base, commits, and committed, uncommitted, and untracked files
-- [ ] `search/dates.ts`: every date form, the end-of-day rule for `until`, and errors for bad
-      input.
-- [ ] `search/signals.ts`: files touched (with uncommitted files), commit made, branch, commit
-      mentioned, and activity, plus `reasons` strings.
-- [ ] `search/text.ts`: normalization, AND terms and phrases, `scope`, hits per field, and a
-      snippet from user text.
-- [ ] `search/find.ts`:
+  - merge base, commits, and committed, uncommitted, and untracked files (`-z`)
+  - `toChangeInfo`
+- [x] `search/dates.ts`: every date form, the end-of-day rule for `until`, rollover checks, and
+      errors that list the accepted forms.
+- [x] `search/signals.ts`:
+  - files touched, including uncommitted ones and `path_map`
+  - commit made, branch, commit mentioned, and activity
+  - `reasons` strings and tiers
+- [x] `search/text.ts`:
+  - fast whole-string normalization, with `ß`, ligatures, and accents
+  - AND terms and phrases, `scope`, and hits per field
+  - a snippet from user text
+- [x] `search/find.ts`:
   - the filter: store, repo, and window
   - full parses, with `parse_error` rows
-  - tiers and their ordering, with query as a filter
+  - tiers and ordering, with the query as a filter
   - `limit` and `omitted_by_tier`
   - `likely_current`
   - scrubbed output
   - the large-search warning
-- [ ] `search/outline.ts`.
-- [ ] CLI: `find` and `outline`.
-- [ ] Tests against temp git repos, covering the cases listed in DESIGN.md "Search".
-- [ ] A counts-only real-data search run. Set the large-search threshold from its timings.
+  - a non-git `repo_path` falls back with a warning
+- [x] `search/outline.ts`.
+- [x] `src/core/actions.ts`: `exportWithConfig`, shared by the CLI and (next) MCP.
+      `export --change` records the change and each session's signals.
+- [x] CLI: `find`, `outline`, and `export --change`.
+- [x] Tests against temp git repos and synthetic sessions (24 search, plus CLI). Git runs with no
+      user or system config.
+- [x] Real-data search run: 180 sessions searched in 1.1 s, a `scope=all` query in 1.4 s, and a
+      change search in 0.3 s. The large-search threshold stays at 500.
 
 ## Phase 5: MCP server
 

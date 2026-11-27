@@ -18,5 +18,23 @@ export {
 export { problems as htmlProblems } from './render/check.js';
 export * from './export.js';
 export * from './config.js';
-export { parseDuration } from './search/dates.js';
+export { DateError, DATE_FORMS, parseBound, parseDuration } from './search/dates.js';
+export {
+  changeContext,
+  GitError,
+  repoContext,
+  resolveBase,
+  toChangeInfo,
+  type GitChange,
+} from './search/git.js';
+export { computeSignals, signalsJson, tierOf, type Signals, type Tier } from './search/signals.js';
+export { normalize, parseQuery, type Scope, type TextMatch } from './search/text.js';
+export {
+  findSessions,
+  SearchError,
+  type ChangeRequest,
+  type FindRequest,
+  type FindResult,
+} from './search/find.js';
+export { sessionOutline, type Outline } from './search/outline.js';
 export { availableSources, defaultSources } from './sources/registry.js';

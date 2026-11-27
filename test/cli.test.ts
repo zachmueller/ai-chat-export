@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run, type CliIO } from '../src/cli.js';
@@ -27,11 +28,11 @@ describe('cli', () => {
   });
 
   it('reports planned commands as not implemented, naming the phase', async () => {
-    const r = await cli('find');
+    const r = await cli('deliver');
     expect(r.code).toBe(1);
     const body = JSON.parse(r.out);
     expect(body.error.code).toBe('not_implemented');
-    expect(body.error.message).toContain('Phase 4');
+    expect(body.error.message).toContain('Phase 5');
   });
 
   it('reports unknown commands as JSON errors', async () => {
@@ -106,6 +107,92 @@ describe('cli with a fake home', () => {
     expect(JSON.parse((await cli('export')).out).error.code).toBe('usage');
     expect((await cli('export', 'x', '--meta', 'novalue')).code).toBe(2);
     expect((await cli('export', 'x', '--bogus')).code).toBe(2);
+  });
+
+  it('finds sessions across stores by query and window', async () => {
+    const r = await cli(
+      'find',
+      '--since',
+      '2026-11-01',
+      '--until',
+      '2026-12-01',
+      '--query',
+      'median',
+    );
+    expect(r.code).toBe(0);
+    const result = JSON.parse(r.out);
+    expect(result.searched.query).toEqual({ terms: ['median'], scope: 'user' });
+    expect(result.candidates.length).toBeGreaterThan(0);
+    for (const c of result.candidates) {
+      expect(['kiro-v3', 'kiro-cli-v2', 'claude-code']).toContain(c.store);
+      expect(c.text_match.hits).toBeGreaterThan(0);
+    }
+  });
+
+  it('rejects bad find arguments', async () => {
+    expect(JSON.parse((await cli('find', '--base', 'main')).out).error.code).toBe('usage');
+    expect(JSON.parse((await cli('find', '--since', 'whenever')).out).error.code).toBe(
+      'invalid_request',
+    );
+    expect((await cli('find', '--scope', 'some')).code).toBe(2);
+    expect((await cli('find', '--limit', 'x')).code).toBe(2);
+    expect(JSON.parse((await cli('find', '--store', 'nope')).out).error.code).toBe(
+      'invalid_request',
+    );
+  });
+
+  it('outlines one session', async () => {
+    const r = await cli('outline', 'kiro-v3:2a05a1d7');
+    expect(r.code).toBe(0);
+    const outline = JSON.parse(r.out);
+    expect(outline.ref).toBe('kiro-v3:2a05a1d7');
+    expect(outline.prompts[0].n).toBe(1);
+    expect(outline.files_written).toEqual(['/home/user/project/calc.py']);
+    expect((await cli('outline')).code).toBe(2);
+  });
+
+  it('records the change and signals when exporting with --change', async () => {
+    const repo = join(home, 'repo');
+    mkdirSync(repo);
+    const g = (...a: string[]) =>
+      execFileSync('git', a, {
+        cwd: repo,
+        env: {
+          ...process.env,
+          HOME: repo,
+          GIT_CONFIG_GLOBAL: '/dev/null',
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_AUTHOR_NAME: 'D',
+          GIT_AUTHOR_EMAIL: 'd@example.com',
+          GIT_COMMITTER_NAME: 'D',
+          GIT_COMMITTER_EMAIL: 'd@example.com',
+        },
+      });
+    g('init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    g('add', '.');
+    g('commit', '-q', '-m', 'base');
+    g('checkout', '-q', '-b', 'feature/y');
+    const r = await cli(
+      'export',
+      'kiro-cli-v2:3089cdb1',
+      '--change',
+      '--repo',
+      repo,
+      '--out',
+      join(home, 'p'),
+    );
+    expect(r.code).toBe(0);
+    const manifest = JSON.parse(readFileSync(JSON.parse(r.out).manifest, 'utf8'));
+    expect(manifest.kind).toBe('change');
+    expect(manifest.change).toMatchObject({
+      label: 'feature/y',
+      branch: 'feature/y',
+      base: 'main',
+      commits: [],
+    });
+    expect(manifest.sessions[0].signals).toMatchObject({ files_touched: [], branch_match: null });
+    expect((await cli('export', 'kiro-cli-v2:3089cdb1', '--repo', repo)).code).toBe(2);
   });
 
   it('smoke-tests every store with counts only', async () => {

@@ -59,6 +59,8 @@ export interface ExportDeps {
   /** Mutates the conversation in place and returns redaction counts per rule. */
   scrub: (conversation: Conversation) => Record<string, number>;
   render: (conversation: Conversation, change?: ChangeContext) => string;
+  /** Scrubs one string with the same rules (for the signals' file lists). */
+  scrubText?: (value: string) => string;
 }
 
 export interface ExportRequest {
@@ -68,6 +70,11 @@ export interface ExportRequest {
   label?: string;
   description?: string;
   change?: ChangeInfo;
+  /**
+   * Per-session search signals for the manifest (change bundles). Called on the loaded
+   * conversation before scrubbing, since scrubbing can rewrite the paths the signals compare.
+   */
+  signals?: (conversation: Conversation) => Record<string, unknown>;
   /** Copied into the manifest's `extensions` untouched. */
   metadata?: Record<string, string>;
   createdBy?: string;
@@ -91,7 +98,7 @@ export interface SessionEntry {
   user_turns: number;
   models: string[];
   overlap: { from: string; to: string } | null;
-  /** Search signals for change bundles (Phase 4); null until then. */
+  /** Search signals for change bundles; null for ad-hoc ones. */
   signals: Record<string, unknown> | null;
   redactions: Record<string, number>;
   images: number;
@@ -258,6 +265,7 @@ export function exportSessions(request: ExportRequest, deps: ExportDeps): Previe
       if (seen.has(key)) continue;
       seen.add(key);
       const conv = source.load(summary);
+      const signals = request.signals ? scrubStrings(request.signals(conv), deps.scrubText) : null;
       const redactions = deps.scrub(conv);
       const overlap = overlapOf(conv, request.change);
       const changeContext: ChangeContext | undefined = request.change
@@ -291,7 +299,7 @@ export function exportSessions(request: ExportRequest, deps: ExportDeps): Previe
         overlap: overlap
           ? { from: iso(overlap[0]) as string, to: iso(overlap[1]) as string }
           : null,
-        signals: null,
+        signals,
         redactions,
         images,
       });
@@ -355,6 +363,20 @@ export function exportSessions(request: ExportRequest, deps: ExportDeps): Previe
     rmSync(partial, { recursive: true, force: true });
     throw error;
   }
+}
+
+/** Applies `scrub` to every string in a JSON value (arrays and objects included). */
+function scrubStrings<T>(value: T, scrub?: (s: string) => string): T {
+  if (!scrub) return value;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return scrub(v);
+    if (Array.isArray(v)) return v.map(walk);
+    if (v !== null && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    }
+    return v;
+  };
+  return walk(value) as T;
 }
 
 /** Problems with a bundle on disk: digest, per-file hashes, and stray or missing files. */

@@ -15,11 +15,15 @@ JSON-printing CLI, and an MCP server.
 
 - The core is ported: the Claude Code and Kiro parsers, credential scrubbing, the HTML renderer,
   and preview bundles.
-- The CLI can already export sessions to a preview bundle (`ai-chat-export export REF ...`) and
-  smoke-test every local session (`ai-chat-export smoke`).
+- The CLI can already do the following:
+  - search sessions: `ai-chat-export find --query "parser"`, or `find --change` for the
+    sessions behind your current branch, with the evidence for each
+  - outline one session: `ai-chat-export outline REF`
+  - export a preview bundle: `ai-chat-export export REF ...`
+  - smoke-test every local session: `ai-chat-export smoke`
 - Stores are found automatically. An optional config file adds or overrides stores, adds scrub
   patterns, and sets the delivery directory (see [Configure](#configure)).
-- Search and the MCP server come in the phases listed in [docs/ROADMAP.md](docs/ROADMAP.md).
+- The MCP server comes next (see [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 

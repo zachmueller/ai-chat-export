@@ -13,6 +13,9 @@ import {
   scrub,
   type Conversation,
 } from '../src/core/index.js';
+import { fileURLToPath } from 'node:url';
+import { fromDocument } from '../src/core/config.js';
+import { findSessions } from '../src/core/search/find.js';
 import { tempDir } from './support/fixtures.js';
 
 const ENABLED = process.env.CHAT_EXPORT_REAL_DATA === '1';
@@ -104,5 +107,42 @@ describe.skipIf(!ENABLED)('real data', () => {
     console.log(JSON.stringify(report, null, 2));
     expect(totalFailures).toBe(0);
     expect(totalUnsafe).toBe(0);
+  }, 600_000);
+
+  it('searches every session, and this repo as a change, with counts only', () => {
+    const config = fromDocument({});
+    let t = performance.now();
+    const all = findSessions({ since: '3650d', limit: 50 }, { config });
+    const allSeconds = (performance.now() - t) / 1000;
+    t = performance.now();
+    const query = findSessions(
+      { since: '3650d', query: 'test', scope: 'all', limit: 50 },
+      { config },
+    );
+    const querySeconds = (performance.now() - t) / 1000;
+    const repo = fileURLToPath(new URL('..', import.meta.url));
+    t = performance.now();
+    const change = findSessions({ repoPath: repo, change: {}, limit: 50 }, { config });
+    const changeSeconds = (performance.now() - t) / 1000;
+    const tiers: Record<string, number> = {};
+    for (const c of change.candidates) tiers[String(c.tier)] = (tiers[String(c.tier)] ?? 0) + 1;
+    console.log(
+      JSON.stringify(
+        {
+          all_sessions: all.total,
+          all_seconds: +allSeconds.toFixed(2),
+          scope_all_query_matches: query.total,
+          scope_all_query_seconds: +querySeconds.toFixed(2),
+          change_commits: change.searched.change?.commits,
+          change_candidates: change.total,
+          change_tiers_returned: tiers,
+          change_seconds: +changeSeconds.toFixed(2),
+          parse_errors: all.candidates.filter((c) => c.parse_error).length,
+        },
+        null,
+        2,
+      ),
+    );
+    expect(all.candidates.filter((c) => c.parse_error).length).toBe(0);
   }, 600_000);
 });

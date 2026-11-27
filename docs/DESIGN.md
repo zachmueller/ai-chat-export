@@ -777,9 +777,11 @@ patterns = [                         # extra redaction rules: name, regex, optio
 `test/support/setup.ts` points `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` at a throwaway directory
 for every test, so no test reads the real config or writes the real cache.
 
-## Search (planned)
+## Search
 
-All of this lives in the core, and the CLI and MCP both expose it.
+All of this lives in the core (`src/core/search/`), and the CLI and MCP both expose it.
+`find.ts` is the entry point, built on `git.ts`, `paths.ts`, `signals.ts`, `text.ts`,
+`dates.ts`, and `outline.ts`.
 
 ```
 stores ─▶ SessionSummary index (cheap) ─▶ filter: store, repo, time window
@@ -788,10 +790,15 @@ stores ─▶ SessionSummary index (cheap) ─▶ filter: store, repo, time wind
 ```
 
 - **A failed parse doesn't sink the search.** The session stays in the list with
-  `parse_error: true` and the reason "could not be parsed".
-- **Large searches get a warning, never a refusal.** When many sessions pass the filter, the call
-  still runs and adds a warning suggesting a narrower window or a repo. The threshold is set from
-  a real-data timing run (500 is the placeholder).
+  `parse_error: true` and the reason "could not be parsed". With a query, it's dropped instead,
+  since it can't be checked against the terms. With a change, it's `time_only`.
+- **Large searches get a warning, never a refusal.** When more than 500 sessions pass the
+  filter, the call still runs and adds a warning suggesting a narrower window or a repo.
+  - **Measured** on 180 real sessions: a plain search takes 1.1 s, a `scope=all` text search
+    1.4 s, and a change search on one repo 0.3 s.
+  - At that rate, 500 sessions is a few seconds.
+- **A `repo_path` outside git** is matched as the path given, with a warning, rather than being
+  an error. A change search does need git.
 - **Every store is searched, whichever harness is calling.**
 - **The agent ranks, with reasons, and the human decides.** Nothing is included automatically.
 
@@ -863,7 +870,13 @@ shows up right away. That matters most for a stacked change.
 | Commit made | `made 2 of 6 commits: 1a2b3c4d, ...` | `[branch hash]` lines in tool output that match a commit in range. This is authorship evidence. Both Kiro formats keep this output. Claude Code agents often commit with `git commit -q`, which prints no such line, so this rarely fires for Claude Code. |
 | Branch | `branch feature/x matches`, `branch y differs`, `branch unknown (store doesn't record it)` | Only Claude Code records the branch. |
 | Commit mentioned | `mentions 2 of 6 commits: ...` | Any other hex prefix of 7+ characters that matches a commit in range: `git log` output, later sessions, or injected git status. It shows the session talked about the commit, not that it made it. |
-| Activity | `active 2026-11-20 09:10–11:45 (3 commits in range)` | Always shown. |
+| Activity | `active 2026-11-20 09:10–11:45 (3 commits in range)` | Always shown, in local time. |
+
+**Base resolution errors.**
+- A `change.base` that doesn't resolve is an error, because the caller asked for it.
+- A `default_base` from the config that doesn't resolve gives a warning, and resolution moves
+  on to `origin/HEAD`.
+- File lists come from `git ... -z`, so unusual file names aren't quoted or mangled.
 
 ### Tiers
 
@@ -883,8 +896,14 @@ shows up right away. That matters most for a stacked change.
 ### Text matching
 
 - **Normalization.** Text and terms are normalized the same way: `normalize('NFKD')`, combining
-  marks removed, `toLocaleLowerCase('und')`, and whitespace collapsed. JavaScript has no
-  `casefold`, so tests cover `ß`, `İ`, and accented Latin.
+  marks removed, `toLocaleLowerCase('und')`, `ß` as `ss`, and whitespace collapsed.
+  - These are whole-string native operations, so matching stays fast on megabytes of tool
+    output. Folding character by character took 64 s for a `scope=all` search over 180 sessions;
+    this takes 1.4 s.
+  - JavaScript has no `casefold`, so tests cover `ß`, `İ`, ligatures, and accented Latin.
+- **Snippets.** A snippet is cut from the original text. Its position comes from folding one
+  code point at a time with a position map, but only for the one piece of user text it's taken
+  from.
 - **Matching.** Terms match as substrings. A session matches when every term appears somewhere
   in its scoped text.
 - **`text_match`** reports:
@@ -946,10 +965,15 @@ The CLI prints this as JSON. MCP returns it as `structuredContent` plus a short 
 ```
 
 - **Refs are the handles.** Ranks aren't, and there are no cursors or offsets.
-- **Truncation cuts from the bottom**, and `omitted_by_tier` says what was cut.
+- **Truncation cuts from the bottom**, and `omitted_by_tier` says what was cut. Without a change
+  it's null, and `total` minus `returned` gives the count.
+- **`window.derived_from`** is one of `since_until`, `first_commit_minus_pad`,
+  `pad_before_now`, or `window_days`.
+- `searched.change` also carries `branch`. `searched.repo` is null without a `repo_path`.
 - **Everything returned is scrubbed**, with the built-in rules and the config patterns. That
-  covers titles, first prompts, snippets, and outlines. Other than those, no transcript content
-  is returned.
+  covers titles, first prompts, snippets, paths, reasons, and signal file lists, and outlines
+  too. Other than those, no transcript content is returned.
+- **Paths are shown as recorded**, even when `path_map` rewrote them for matching.
 
 ### Outline
 
@@ -959,9 +983,11 @@ The CLI prints this as JSON. MCP returns it as `structuredContent` plus a short 
 - the numbered user prompts, each truncated to about 200 characters, at most 50 of them, with a
   note when some are cut
 - `filesWritten`, repo-relative when `repo_path` is given
-- the commit hashes the session made
+- the commit hashes the session made, as its `git commit` output printed them (short)
+- warnings, such as a `repo_path` outside git
 
-It's scrubbed like search results.
+It's scrubbed like search results. Prompts include slash commands (`/name args`) and `[Image]`
+for pasted images.
 
 ## Scrubbing
 
@@ -1171,7 +1197,7 @@ version and gets a decision-log entry.
 | `adhoc` | `label`, `description` (ad-hoc bundles) |
 | `created_at`, `generator` | Generator name and version |
 | `created_by` | Optional, and never filled in automatically |
-| `sessions[]` | `file`, `sha256` (of the file's bytes), `store`, `format`, `session_id`, `title`, `cwd`, `git_branch`, `started_at`, `updated_at`, `exported_at`, `user_turns`, `models`, `overlap`, `signals` (null until search lands), `redactions`, `images` |
+| `sessions[]` | `file`, `sha256` (of the file's bytes), `store`, `format`, `session_id`, `title`, `cwd`, `git_branch`, `started_at`, `updated_at`, `exported_at`, `user_turns`, `models`, `overlap`, `signals` (change bundles; null for ad-hoc ones), `redactions`, `images` |
 | `extensions` | The `metadata` argument, copied untouched, so a publisher can receive details such as a review id without a schema change |
 | `bundle_digest` | `sha256:<hex>` of the canonical manifest without `bundle_digest`. Each session entry carries its file's `sha256`, so this one digest covers every file. |
 
@@ -1251,14 +1277,16 @@ client it records:
 
 Every command prints JSON to stdout. Errors are JSON too
 (`{"error": {"code", "message"}}`), with a non-zero exit code: 1 for a failure, 2 for a usage
-error. `--config PATH` is accepted by every command. `version` and `help` are built. The
-others are planned.
+error. Bad search input (a date, a store name, a limit) is `invalid_request` with exit 2. A git
+failure is `git_failed` with exit 1. `--config PATH` is accepted by every command except
+`version` and `help`. `deliver` and `mcp` are planned.
 
 ```bash
 ai-chat-export version
 ai-chat-export stores                                  # resolved stores, origins, status, config warnings
 ai-chat-export find [--repo PATH] [--change [--base REF] [--pad 48h] [--untracked] [--no-uncommitted]] \
-    [--query TEXT] [--scope user|all] [--since D] [--until D] [--store NAME ...] [--limit N]
+    [--query TEXT] [--scope user|all] [--since D] [--until D] [--store NAME ...] [--limit N] \
+    [--session-id ID]
 ai-chat-export outline REF [--repo PATH]
 ai-chat-export export REF [REF ...] [--out DIR] [--label TEXT] [--description TEXT] \
     [--change --repo PATH [--base REF]] [--meta KEY=VALUE ...] [--no-thinking] [--no-subagents] [--no-truncate]
@@ -1268,6 +1296,11 @@ ai-chat-export mcp
 ```
 
 Arguments are parsed with `util.parseArgs`, so no dependency is needed.
+- **`--repo` defaults.** With `--change` and no `--repo`, the current directory is the repo.
+- **One shared export path.** `export` calls `exportWithConfig` in `src/core/actions.ts`, which
+  the MCP server will share. With `--change`, each session's signals are computed before
+  scrubbing, because scrubbing can rewrite the paths they compare. Their file lists are then
+  scrubbed into the manifest.
 
 ## Platform and packaging
 
@@ -1426,3 +1459,8 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | User scrub patterns are checked at load time: compile, no empty matches, and a `node:vm` deadline on adversarial strings | A JavaScript regex can't be interrupted once it runs on the main thread, so a catastrophic pattern must be caught before it reaches real transcripts. |
 | 2026-11-27 | The scrubber also covers `cwd`, workspace paths, the git branch, and `filesWritten` | They appear in the header, the "Edited N files" lines, and the manifest. A user pattern for an internal hostname in a path has to reach them. |
 | 2026-11-27 | Tests run with a throwaway `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` | No test may read the user's real config or write the real cache. |
+| 2026-11-27 | Text matching normalizes whole strings with native operations, and builds a per-character position map only for the snippet's piece | Folding character by character made a `scope=all` search over 180 real sessions take 64 s. It now takes 1.4 s, with the same matches. |
+| 2026-11-27 | A `change.base` argument that doesn't resolve is an error, while a config `default_base` that doesn't resolve is a warning | The caller asked for that base, so silently using another would mislead. A config default applies to every repo and may not exist in some. |
+| 2026-11-27 | A `repo_path` outside git matches the path as given, with a warning | Non-git folders are still useful filters, and only a change search needs git. |
+| 2026-11-27 | Export with a change computes signals before scrubbing, and scrubs their file lists into the manifest | Scrubbing can rewrite paths. The manifest is published, so the file lists need the same rules. |
+| 2026-11-27 | `exportWithConfig` in `src/core/actions.ts` is the one export path for the CLI and MCP | Both front ends stay thin and behave the same. |
