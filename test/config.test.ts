@@ -7,6 +7,8 @@ import {
   checkPattern,
   configPath,
   fromDocument,
+  projectConfigPath,
+  projectKey,
   loadConfig,
   SEARCH_DEFAULTS,
   sourcesFor,
@@ -101,6 +103,37 @@ describe('loading', () => {
     expect(c.file).toBeUndefined();
     expect(c.warnings[0]).toMatch(/isn't valid TOML/);
     expect(names(c)).toHaveLength(3);
+  });
+});
+
+describe('per-project config', () => {
+  it('keys projects by their absolute path, like Claude Code', () => {
+    expect(projectKey('/Users/me/src/app')).toBe('-Users-me-src-app');
+    expect(projectConfigPath('/Users/me/src/app', env)).toBe(
+      join(home, '.config', 'ai-chat-export', 'projects', '-Users-me-src-app', 'config.toml'),
+    );
+  });
+
+  it('uses --project after --config, ahead of CHAT_EXPORT_CONFIG and the user file', () => {
+    const project = '/Users/me/src/app';
+    const withEnv = { ...env, CHAT_EXPORT_CONFIG: '/etc/x.toml' };
+    expect(configPath({ env: withEnv, project })).toEqual({
+      path: projectConfigPath(project, env),
+      explicit: false,
+    });
+    expect(configPath({ env: withEnv, project, path: '/tmp/y.toml' }).path).toBe('/tmp/y.toml');
+  });
+
+  it('reads the project file, and never falls back to the user-level one', () => {
+    writeConfig('[search]\ndefault_limit = 5\n'); // the user-level file
+    const project = join(home, 'src', 'app');
+    const missing = loadConfig({ env, project });
+    expect(missing.warnings).toEqual([]);
+    expect(missing.file).toBeUndefined();
+    expect(missing.path).toBe(projectConfigPath(project, env));
+    expect(missing.search.defaultLimit).toBe(SEARCH_DEFAULTS.defaultLimit);
+    writeConfig('[search]\ndefault_limit = 9\n', projectConfigPath(project, env));
+    expect(loadConfig({ env, project }).search.defaultLimit).toBe(9);
   });
 });
 

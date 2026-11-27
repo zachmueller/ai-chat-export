@@ -250,6 +250,7 @@ describe('cli with a config file', () => {
     const report = JSON.parse(r.out);
     expect(report.config).toEqual({
       file: config,
+      path: config,
       auto_discover: true,
       warnings: ["unknown config key 'surprise' is ignored"],
     });
@@ -267,6 +268,25 @@ describe('cli with a config file', () => {
     ]);
     expect(report.stores[3].path_map).toEqual({ '/home/me': '/Users/me' });
     expect(report.scrub_patterns).toEqual(['calc']);
+  });
+
+  it('uses a project config from --project, and reports where it looked', async () => {
+    const project = join(home, 'src', 'app');
+    const key = project.replace(/[\\/:]/g, '-');
+    const file = join(
+      process.env.XDG_CONFIG_HOME as string,
+      'ai-chat-export',
+      'projects',
+      key,
+      'config.toml',
+    );
+    let r = JSON.parse((await cli('stores', '--project', project)).out);
+    expect(r.config).toMatchObject({ file: null, path: file, warnings: [] });
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, `[export]\ndir = "${join(home, 'outbox')}"\n`);
+    r = JSON.parse((await cli('stores', '--project', project)).out);
+    expect(r.config.file).toBe(file);
+    expect(r.export.dir).toBe(join(home, 'outbox'));
   });
 
   it('exports from configured stores with the configured scrub patterns', async () => {

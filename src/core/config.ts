@@ -44,6 +44,8 @@ export interface SearchSettings {
 export interface Config {
   /** The config file that was read, if any. */
   file?: string;
+  /** The config file that was looked for, whether or not it exists (set by `loadConfig`). */
+  path?: string;
   autoDiscover: boolean;
   /** Every store: defaults and configured ones, disabled ones included (with `enabled: false`). */
   stores: StoreSpec[];
@@ -54,9 +56,29 @@ export interface Config {
 }
 
 export interface LoadOptions {
-  /** `--config PATH`. Wins over `CHAT_EXPORT_CONFIG` and the XDG default. */
+  /** `--config PATH`. Wins over everything else. */
   path?: string;
+  /**
+   * `--project DIR`: use that project's own config file under the user's config folder (see
+   * `projectConfigPath`). A missing file means the defaults; it never falls back to the
+   * user-level file.
+   */
+  project?: string;
   env?: NodeJS.ProcessEnv;
+}
+
+/**
+ * A project's key: its absolute path with every separator (and `:`) replaced by `-`, as Claude
+ * Code names its project folders (`/Users/me/src/app` → `-Users-me-src-app`).
+ */
+export function projectKey(dir: string): string {
+  return resolve(dir).replace(/[\\/:]/g, '-');
+}
+
+/** `$XDG_CONFIG_HOME/ai-chat-export/projects/<project key>/config.toml` (default `~/.config`). */
+export function projectConfigPath(dir: string, env: NodeJS.ProcessEnv = process.env): string {
+  const base = env.XDG_CONFIG_HOME || join(home(env), '.config');
+  return join(base, 'ai-chat-export', 'projects', projectKey(dir), 'config.toml');
 }
 
 export const SEARCH_DEFAULTS: SearchSettings = {
@@ -84,10 +106,12 @@ export function defaultStoreSpecs(env: NodeJS.ProcessEnv = process.env): StoreSp
   ];
 }
 
-/** Where the config file is looked for: `--config`, `CHAT_EXPORT_CONFIG`, then XDG. */
+/** Where the config file is looked for: `--config`, `--project`, `CHAT_EXPORT_CONFIG`, then XDG. */
 export function configPath(options: LoadOptions = {}): { path: string; explicit: boolean } {
   const env = options.env ?? process.env;
   if (options.path) return { path: expandHome(options.path, env), explicit: true };
+  if (options.project)
+    return { path: projectConfigPath(expandHome(options.project, env), env), explicit: false };
   if (env.CHAT_EXPORT_CONFIG)
     return { path: expandHome(env.CHAT_EXPORT_CONFIG, env), explicit: true };
   const base = env.XDG_CONFIG_HOME || join(home(env), '.config');
@@ -122,7 +146,9 @@ export function loadConfig(options: LoadOptions = {}): Config {
       warnings.push(`config file ${path} isn't valid TOML (${where}); using the defaults`);
     }
   }
-  return fromDocument(doc, { env, warnings, ...(file ? { file } : {}) });
+  const config = fromDocument(doc, { env, warnings, ...(file ? { file } : {}) });
+  config.path = path;
+  return config;
 }
 
 /** Builds a config from an already-parsed document. Exposed for tests. */

@@ -70,8 +70,10 @@ Commands:
   version                print the version as JSON
   help                   show this help
 
-Every command except version and help takes --config PATH (default: $CHAT_EXPORT_CONFIG, then
-~/.config/ai-chat-export/config.toml; the file is optional).
+Every command except version and help takes --config PATH, or --project DIR to use that
+project's own config at ~/.config/ai-chat-export/projects/<project key>/config.toml (the key is
+the absolute path with / replaced by -). Otherwise: $CHAT_EXPORT_CONFIG, then
+~/.config/ai-chat-export/config.toml. The file is optional.
 
 A REF is <store>:<id prefix>, e.g. claude-code:0e75e567, or a bare id prefix.
 
@@ -116,7 +118,7 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
           args: rest,
           allowPositionals: true,
           strict: true,
-          options: { config: { type: 'string' } },
+          options: { config: { type: 'string' }, project: { type: 'string' } },
         });
         if (positionals.length !== 1) throw new UsageError('deliver takes exactly one BUNDLE_DIR');
         const config = loadFrom(values);
@@ -128,7 +130,7 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
           args: rest,
           allowPositionals: true,
           strict: true,
-          options: { config: { type: 'string' } },
+          options: { config: { type: 'string' }, project: { type: 'string' } },
         });
         if (positionals.length > 0) throw new UsageError('mcp takes no arguments besides --config');
         // CHAT_EXPORT_LOG_CLIENT=1 logs the client's name to stderr; a path appends it to that
@@ -136,7 +138,7 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
         const target = process.env.CHAT_EXPORT_LOG_CLIENT;
         const toFile = target !== undefined && target !== '1' && target !== '';
         await serveStdio({
-          ...(values.config !== undefined ? { configPath: values.config } : {}),
+          config: loadFrom(values),
           logClient: target === '1' || toFile,
           log: (line) => {
             if (toFile) appendFileSync(resolve(target), `${new Date().toISOString()} ${line}\n`);
@@ -196,17 +198,18 @@ function parseCommon(args: string[]): { config: Config } {
     args,
     allowPositionals: true,
     strict: true,
-    options: { config: { type: 'string' } },
+    options: { config: { type: 'string' }, project: { type: 'string' } },
   });
   if (positionals.length > 0)
     throw new UsageError(`unexpected arguments: ${positionals.join(' ')}`);
-  return { config: loadConfig(values.config !== undefined ? { path: values.config } : {}) };
+  return { config: loadFrom(values) };
 }
 
 function storesReport(config: Config) {
   return {
     config: {
       file: config.file ?? null,
+      path: config.path ?? null,
       auto_discover: config.autoDiscover,
       warnings: config.warnings,
     },
@@ -232,8 +235,11 @@ function storesReport(config: Config) {
   };
 }
 
-function loadFrom(values: { config?: string | undefined }): Config {
-  return loadConfig(values.config !== undefined ? { path: values.config } : {});
+function loadFrom(values: { config?: string | undefined; project?: string | undefined }): Config {
+  return loadConfig({
+    ...(values.config !== undefined ? { path: values.config } : {}),
+    ...(values.project !== undefined ? { project: resolve(values.project) } : {}),
+  });
 }
 
 function findCommand(args: string[], io: CliIO): number {
@@ -243,6 +249,7 @@ function findCommand(args: string[], io: CliIO): number {
     strict: true,
     options: {
       config: { type: 'string' },
+      project: { type: 'string' },
       repo: { type: 'string' },
       change: { type: 'boolean' },
       base: { type: 'string' },
@@ -302,7 +309,7 @@ function outlineCommand(args: string[], io: CliIO): number {
     args,
     allowPositionals: true,
     strict: true,
-    options: { config: { type: 'string' }, repo: { type: 'string' } },
+    options: { config: { type: 'string' }, project: { type: 'string' }, repo: { type: 'string' } },
   });
   if (positionals.length !== 1) throw new UsageError('outline takes exactly one session REF');
   const config = loadFrom(values);
@@ -328,6 +335,7 @@ function exportCommand(args: string[], io: CliIO): number {
     strict: true,
     options: {
       config: { type: 'string' },
+      project: { type: 'string' },
       out: { type: 'string' },
       label: { type: 'string' },
       description: { type: 'string' },
