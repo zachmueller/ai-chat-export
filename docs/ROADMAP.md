@@ -187,7 +187,11 @@ The Python engine is the reference. Each module was ported together with its tes
   - elicitation accept and decline
   - errors
   - plus a stdio round trip against the built binary
-- [x] README: setup snippets for Claude Code, Kiro IDE, Kiro CLI, and any other harness.
+- [x] README: setup prompts that have each harness's own agent install and register the server
+      for one project only (Claude Code `--scope local`; Kiro's workspace `mcp.json` in
+      `.git/info/exclude`; any other harness's project-level config), plus manual setup.
+- [x] `--project DIR` on every command, with per-project config at
+      `~/.config/ai-chat-export/projects/<project key>/config.toml`.
 - [x] Install paths tested:
   - the `npm pack` tarball installs globally and serves MCP
   - `npm install -g .` from a clone works
@@ -200,8 +204,8 @@ The Python engine is the reference. Each module was ported together with its tes
   - test `npm install -g <release asset URL>`
 
 **Manual investigation (maintainer).** These need a person at the real harnesses.
-[manual-checks.md](manual-checks.md) walks through them step by step. Record the results in DESIGN.md under "Client
-support", and add client names to `src/mcp/clients.ts`.
+[manual-checks.md](manual-checks.md) walks through them step by step. Record the results in
+DESIGN.md under "Client support", and add client names to `src/mcp/clients.ts`.
 
 - [ ] Client names: record what Claude Code, Kiro IDE, and Kiro CLI report, and fill in the
       `likely_current` mapping table.

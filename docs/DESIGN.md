@@ -691,12 +691,23 @@ store that exists on the machine is searched.
   With no config, refs look like `claude-code:0e75e567`.
 - **The config file** is found in this order:
   1. `--config PATH`
-  2. `CHAT_EXPORT_CONFIG`
-  3. `$XDG_CONFIG_HOME/ai-chat-export/config.toml` (default `~/.config/...`)
+  2. `--project DIR`: that project's own file,
+     `$XDG_CONFIG_HOME/ai-chat-export/projects/<project key>/config.toml`
+  3. `CHAT_EXPORT_CONFIG`
+  4. `$XDG_CONFIG_HOME/ai-chat-export/config.toml` (default `~/.config/...`)
 
   A missing file is fine.
-- **One file for every harness.** It's a single shared file, not settings in each harness's MCP
-  launch arguments, so the harnesses can't drift apart.
+- **Per-project config.** The setup prompts in the README register the server per project, with
+  `mcp --project <root>`.
+  - The project key is the absolute path with `/`, `\` and `:` replaced by `-`, as Claude Code
+    names its project folders: `/Users/me/src/app` becomes `-Users-me-src-app`.
+  - A missing project file means the defaults. It never falls back to the user-level file, so
+    one project's settings can't leak into another's.
+  - `stores` reports the path it looked for as `config.path`, which is how an agent finds the
+    file to edit.
+- **One file for every harness.** It's a file, not settings in each harness's MCP launch
+  arguments, so the harnesses can't drift apart. With `--project`, every harness set up in that
+  project reads the same project file.
 
 ```toml
 auto_discover = true                 # include default stores that exist (default true)
@@ -1508,3 +1519,5 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | The stdio server also stops when stdin ends | The SDK transport doesn't, which left an unsettled top-level await and a non-zero exit. |
 | 2026-11-27 | Tool errors carry a code prefix (`invalid_request:`, `session_not_found:`, ...) | The agent can tell a bad request from a missing session or a failed delivery without parsing prose. |
 | 2026-11-27 | Releases attach the `npm pack` tarball, and the documented global install uses its URL | `npm install -g github:…` fails: npm prepares global git dependencies without dev dependencies, so `tsc` is missing. The tarball carries `dist/`, so it installs without a build and stays GitHub-only. |
+| 2026-11-27 | The setup prompts register the server per project only: Claude Code `--scope local`, Kiro's workspace `.kiro/settings/mcp.json` listed in `.git/info/exclude`. The package still installs once per machine with npm. | The maintainer's rule for the team: never register at the user level. Local scope and the git exclude keep machine-specific absolute paths out of the repo. |
+| 2026-11-27 | Per-project config at `~/.config/ai-chat-export/projects/<project key>/config.toml`, found through `--project`, with no fallback to the user-level file | It lives under the home folder, like Claude Code's per-project folders, and keeps one project's settings from leaking into another. |

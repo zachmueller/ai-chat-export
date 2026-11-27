@@ -9,80 +9,66 @@ goes.
 
 ## 0. Prepare once
 
-1. **Install from your checkout** with Node 24, so the harnesses run the code under test:
-
-   ```bash
-   cd /path/to/ai-chat-export
-   mise exec node@24 -- npm install          # builds dist/
-   mise exec node@24 -- npm install -g .     # links ai-chat-export into the global bin
-   ```
-
-2. **Find the Node 24 binary and the entry point.** The harness configs below use absolute
-   paths, so a harness's own `PATH` can't pick an older `node`:
-
-   ```bash
-   mise exec node@24 -- which node                         # NODE below
-   echo "$(mise exec node@24 -- npm root -g)/ai-chat-export/dist/bin.js"   # BIN below
-   ```
-
-3. **Check the CLI sees your stores:**
-
-   ```bash
-   mise exec node@24 -- ai-chat-export stores
-   ```
-
-   The default stores should show `"status": "ok"` for the harnesses you use.
-
-4. **Give delivery a target.** Create `~/.config/ai-chat-export/config.toml`:
-
-   ```toml
-   [export]
-   dir = "~/chat-exports/outbox"
-   ```
-
-5. **Pick a log file for client names**, for example `~/chat-exports/clients.log`. Every harness
+1. **Pick a log file for client names**, for example `~/chat-exports/clients.log`. Every harness
    appends to the same file, which is easier than finding each harness's stderr.
-
-6. **Pick a test repo with a branch that has commits,** and have at least one session in each
+2. **Pick a test repo with a branch that has commits,** and have at least one session in each
    harness that edited files in it. The scratch repo with throwaway commits that the Kiro
    fixtures came from is ideal.
+3. **Pull your checkout** of ai-chat-export to the commit under test. The setup prompts below
+   install from it rather than from a release.
 
-## 1. Register the server in each harness
+## 1. Set up each harness with its own agent
 
-Use the absolute `NODE` and `BIN` from step 0.2. `CHAT_EXPORT_LOG_CLIENT` makes the server
-append the client's name to the log file.
+Your team will set up by pasting a prompt into the harness, so the checks do the same.
 
-**Claude Code** (user scope, so every project sees it):
+1. **Open the test repo** in each harness, and paste the prompt from the README's
+   [Set up your harness](../README.md#set-up-your-harness) section into a new session there:
+   - the Claude Code prompt in Claude Code
+   - the Kiro prompt in Kiro IDE
 
-```bash
-claude mcp add --scope user \
-  -e CHAT_EXPORT_LOG_CLIENT="$HOME/chat-exports/clients.log" \
-  ai-chat-export -- NODE BIN mcp
-```
+   Kiro CLI reads the same workspace file, so check it picks up the server when started from
+   the test repo, rather than setting it up again.
+2. Add this to the end of the prompt, filling in the two paths:
 
-**Kiro IDE and Kiro CLI.** Add the server to `~/.kiro/settings/mcp.json`, which both apps are
-expected to share:
+   ```text
+   This is a test install, so two changes:
+   - Install from my local checkout at <path to ai-chat-export> instead of a release or a new
+     clone: run NPM install and NPM install -g . in that folder.
+   - Also set the environment variable CHAT_EXPORT_LOG_CLIENT=<log file path> for the server.
+     For Claude Code, add -e CHAT_EXPORT_LOG_CLIENT=<log file path> to the claude mcp add
+     command. For Kiro, add "env": {"CHAT_EXPORT_LOG_CLIENT": "<log file path>"} to the
+     ai-chat-export entry.
+   ```
 
-```json
-{
-  "mcpServers": {
-    "ai-chat-export": {
-      "command": "NODE",
-      "args": ["BIN", "mcp"],
-      "env": { "CHAT_EXPORT_LOG_CLIENT": "/Users/you/chat-exports/clients.log" }
-    }
-  }
-}
-```
+3. **Delivery folder:** when the agent asks, say yes and use `~/chat-exports/outbox`. It goes into
+   the project's own config file.
 
 Record:
 
+- **Did the agent finish the setup unaided?** Note every place it stumbled or asked something it
+  shouldn't have needed to: finding Node 24, the npm paths, the release check, merging
+  `mcp.json`, the reload instructions. Those notes go back into the README prompts.
+- **Did it ask before changing things?** It should have shown each command first, and asked
+  before replacing an existing entry.
+- **Did it stay project-scoped?** Check each of these:
+  - Claude Code: `claude mcp get ai-chat-export`, run in the test repo, shows scope `local`.
+  - Claude Code: `claude mcp list`, run in another project, doesn't list `ai-chat-export`.
+  - Nothing new in `.mcp.json`, and no `--scope user` entry.
+  - Kiro: `~/.kiro/settings/mcp.json` is unchanged, and the entry is in the test repo's
+    `.kiro/settings/mcp.json`.
+  - Kiro: `git status` in the test repo is clean, and the file that
+    `git rev-parse --git-path info/exclude` prints contains `.kiro/settings/mcp.json`.
+  - The config file is under `~/.config/ai-chat-export/projects/<project key>/`, and
+    `~/.config/ai-chat-export/config.toml` wasn't created.
 - **Did the server connect?**
   - In Claude Code, `/mcp` lists `ai-chat-export` as connected, with 4 tools.
   - In Kiro IDE, the MCP panel shows it running.
-  - In Kiro CLI, `/mcp` (or `/tools`) lists it.
-- **Is the Kiro config location right?** If either Kiro app ignores `~/.kiro/settings/mcp.json`,
-  note where it actually reads servers from. The README snippet needs correcting.
+  - In Kiro CLI, `/mcp` (or `/tools`) lists it, with no separate setup.
+- **Is the Kiro config location right?** If either Kiro app ignores the workspace file
+  `.kiro/settings/mcp.json`, note where it actually reads project-level servers from. Kiro CLI
+  is the likeliest to differ. The Kiro prompt then needs correcting.
+- **What did it register?** Copy the final registration, meaning the `claude mcp get
+  ai-chat-export` output and the `mcp.json` entry, so we can see the paths it chose.
 
 ## 2. Client names
 
@@ -169,16 +155,23 @@ reformatted badly.
 
 Send me the following. I'll make the changes:
 
+- **Setup notes** from step 1: where each agent stumbled, and what it registered. Those go into
+  the README prompts.
+
 - **Client names** per harness. They go into `src/mcp/clients.ts`.
 - **Session ids** per harness: whether and how the agent can learn its own. That updates the
   `session_id` description and the `export-chats` prompt.
 - **The capability matrix** from step 3, plus the Kiro config location from step 1. That fills in
-  DESIGN.md's "Client support" table and corrects the README if needed.
+  DESIGN.md's "Client support" table and corrects the Kiro prompt if needed.
 - **End-to-end notes** from step 5.
 
 After those changes land, the remaining Phase 5 item is the `v0.2.0` release: tag it, attach
 the `npm pack` tarball to a GitHub release, and test installing from the asset URL. I'll ask
 before tagging.
 
-**Cleaning up afterwards:** remove `CHAT_EXPORT_LOG_CLIENT` from the harness configs, then delete
-the log file and the test bundles in `~/chat-exports/outbox`.
+**Cleaning up afterwards:**
+- Ask each harness's agent, in the test repo, to remove `CHAT_EXPORT_LOG_CLIENT` from its
+  ai-chat-export entry.
+- Delete the log file and the test bundles in `~/chat-exports/outbox`.
+- Delete the test repo's folder under `~/.config/ai-chat-export/projects/` if you won't use it
+  again.

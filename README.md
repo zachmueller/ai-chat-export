@@ -49,38 +49,126 @@ install, so use the release package or a clone.
 
 ## Set up your harness
 
-Every harness launches the same command, `ai-chat-export mcp`, and reads the same optional config
-file (see [Configure](#configure)).
+The easiest way to set up is to ask your agent to do it: open the project you want to use it in,
+and paste the prompt for your harness into a new session there.
 
-**Claude Code**
+**Everything is scoped to that one project.**
+- The MCP server is registered for that project only, never at the user level.
+- The project gets its own config file, at
+  `~/.config/ai-chat-export/projects/<project key>/config.toml` (see [Configure](#configure)).
+- Only the package itself is installed once per machine, with npm. Repeat the prompt in each
+  project where you want the tools.
 
-```bash
-claude mcp add --scope user ai-chat-export -- ai-chat-export mcp
+**What the prompt has the agent do.**
+- It finds Node 24, and registers the server with absolute paths, so the harness's own `PATH`
+  can't pick an older Node.
+- It checks that everything works.
+- It asks before replacing anything or installing Node.
+
+**Claude Code** (registers with `--scope local`: this project only, private to you, nothing
+written into the repo)
+
+```text
+Set up the ai-chat-export MCP server for this project only. Never register it at the user level
+or anywhere outside this project.
+
+1. PROJECT is the absolute path of this project's root: `git rev-parse --show-toplevel`, or
+   the current folder if this isn't a git repo (confirm that with me).
+2. Node: ai-chat-export needs Node 24 or later. Check `node --version`. If it's older, look for
+   a Node 24+ binary from a version manager (mise, nvm, fnm, volta) or Homebrew (`node@24`). If
+   there isn't one, stop and ask me how I want to install Node 24; don't install it yourself.
+   From here on, NODE is the absolute path to that Node 24+ binary, and NPM is the npm in the
+   same folder.
+3. Install the package with NPM, unless `NPM ls -g ai-chat-export` shows it's already there:
+   - If the latest release at https://github.com/zachmueller/ai-chat-export/releases has an
+     `ai-chat-export-<version>.tgz` asset, run `NPM install -g <that asset's URL>`.
+   - Otherwise clone https://github.com/zachmueller/ai-chat-export.git into
+     ~/.local/share/ai-chat-export (or `git pull` there if it already exists), then run
+     `NPM install` and `NPM install -g .` in that folder.
+   - Don't use `npm install -g github:...`: it can't build this package.
+4. Set BIN to the absolute path of `dist/bin.js` in the installed package
+   (`$(NPM root -g)/ai-chat-export/dist/bin.js`). Check it with `NODE BIN version`, then run
+   `NODE BIN stores --project PROJECT`. Summarize the stores it found and their status, and
+   note `config.path`: that's this project's own config file.
+5. Register the server for this project only. From PROJECT, run
+   `claude mcp add --scope local ai-chat-export -- NODE BIN mcp --project PROJECT`, with NODE,
+   BIN and PROJECT as absolute paths.
+   - Use --scope local only. Never use --scope user. Don't use --scope project either: that
+     writes .mcp.json into the repo, with paths that only work on this machine.
+   - First run `claude mcp get ai-chat-export`. If an entry already exists, show me its scope
+     and settings and ask before changing anything. Never modify or remove a user-scoped entry.
+6. Ask me whether I want a delivery folder for this project, where checked exports go for a
+   publishing process to pick up. If yes, set `dir` under `[export]` in the file at
+   `config.path` from step 4. Create the file and its folders if needed, and keep anything
+   already in it. Never edit ~/.config/ai-chat-export/config.toml.
+7. Tell me to start a new Claude Code session in this project (or check /mcp) so the server
+   loads, and that I can then ask for things like "export the chats for my branch".
 ```
 
-**Kiro IDE and Kiro CLI.** Add this to `~/.kiro/settings/mcp.json`, or to
-`.kiro/settings/mcp.json` in a workspace:
+**Kiro IDE and Kiro CLI** (registers in the project's `.kiro/settings/mcp.json`, kept out of git
+with `.git/info/exclude`; both apps read that file when they work in this project)
 
-```json
-{
-  "mcpServers": {
-    "ai-chat-export": { "command": "ai-chat-export", "args": ["mcp"] }
-  }
-}
+```text
+Set up the ai-chat-export MCP server for this project only. Never register it at the user level
+or anywhere outside this project. Work step by step, and show me each command or file change
+before you make anything that changes my machine.
+
+1. PROJECT is the absolute path of this project's root: `git rev-parse --show-toplevel`, or
+   the current folder if this isn't a git repo (confirm that with me).
+2. Node: ai-chat-export needs Node 24 or later. Check `node --version`. If it's older, look for
+   a Node 24+ binary from a version manager (mise, nvm, fnm, volta) or Homebrew (`node@24`). If
+   there isn't one, stop and ask me how I want to install Node 24; don't install it yourself.
+   From here on, NODE is the absolute path to that Node 24+ binary, and NPM is the npm in the
+   same folder.
+3. Install the package with NPM, unless `NPM ls -g ai-chat-export` shows it's already there:
+   - If the latest release at https://github.com/zachmueller/ai-chat-export/releases has an
+     `ai-chat-export-<version>.tgz` asset, run `NPM install -g <that asset's URL>`.
+   - Otherwise clone https://github.com/zachmueller/ai-chat-export.git into
+     ~/.local/share/ai-chat-export (or `git pull` there if it already exists), then run
+     `NPM install` and `NPM install -g .` in that folder.
+   - Don't use `npm install -g github:...`: it can't build this package.
+4. Set BIN to the absolute path of `dist/bin.js` in the installed package
+   (`$(NPM root -g)/ai-chat-export/dist/bin.js`). Check it with `NODE BIN version`, then run
+   `NODE BIN stores --project PROJECT`. Summarize the stores it found and their status, and
+   note `config.path`: that's this project's own config file.
+5. Register the server in this project's workspace config, PROJECT/.kiro/settings/mcp.json, and
+   nowhere else. Never edit ~/.kiro/settings/mcp.json.
+   - Create the file as {"mcpServers": {}} if it doesn't exist.
+   - Add this entry under "mcpServers", with NODE, BIN and PROJECT as absolute paths:
+     "ai-chat-export": {"command": "NODE", "args": ["BIN", "mcp", "--project", "PROJECT"]}
+   - Keep every other server exactly as it is. If an ai-chat-export entry already exists, show
+     it to me and ask before replacing it.
+   - After writing, check the file is still valid JSON.
+   - Keep the file out of git, because it holds paths that only work on this machine. If
+     PROJECT is a git repo:
+     - Check whether git already tracks it with
+       `git ls-files --error-unmatch .kiro/settings/mcp.json`. If it does, stop and ask me.
+     - Otherwise, add the line `.kiro/settings/mcp.json` to the file that
+       `git rev-parse --git-path info/exclude` prints, unless that line is already there.
+     - Don't edit .gitignore.
+6. Ask me whether I want a delivery folder for this project, where checked exports go for a
+   publishing process to pick up. If yes, set `dir` under `[export]` in the file at
+   `config.path` from step 4. Create the file and its folders if needed, and keep anything
+   already in it. Never edit ~/.config/ai-chat-export/config.toml.
+7. Tell me how to load the server: in Kiro IDE, with this project open, reconnect it from the
+   MCP panel (or restart the IDE); in Kiro CLI, start a new chat from PROJECT and check that
+   /mcp lists it. Then I can ask for things like "export the chats for my branch".
 ```
 
-**Any other MCP client.** Use a stdio server with command `ai-chat-export` and args `["mcp"]`.
+**Any other MCP-capable harness.** Use the Claude Code prompt, but replace step 5 with:
+"Register a stdio MCP server named ai-chat-export in this harness's project-level (workspace)
+MCP config for PROJECT only, with command NODE and arguments [BIN, "mcp", "--project",
+PROJECT]. Keep it out of git with `.git/info/exclude`. Keep other servers as they are, and ask
+before replacing an existing ai-chat-export entry. If this harness has no project-level MCP
+config, stop and tell me; never register it at the user level."
 
-**If the harness can't find Node 24.** A harness launches servers with its own `PATH`, which
-may find a different `node`. If so, the server exits with a message on stderr. Then give the
-harness absolute paths instead:
+**Doing it by hand.** Install as in [Install](#install). Then register a stdio server named
+`ai-chat-export` for the project, with command `/path/to/node24/bin/node` and args
+`["<npm root -g>/ai-chat-export/dist/bin.js", "mcp", "--project", "/abs/path/to/project"]`:
+- Claude Code: `claude mcp add --scope local ...`, run from the project.
+- Kiro: `<project>/.kiro/settings/mcp.json`, listed in `.git/info/exclude`.
 
-```bash
-which node                                  # must be Node 24 or later
-npm root -g                                 # the global node_modules folder
-# command: /path/to/node
-# args:    ["<npm root -g>/ai-chat-export/dist/bin.js", "mcp"]
-```
+If the harness finds an older Node, the server exits with a message saying so on stderr.
 
 **Using it.** Ask your agent to "export the chats for my branch" or "find yesterday's Kiro chat
 about the parser". In clients that show MCP prompts, the `export-chats` prompt walks through the
@@ -92,8 +180,16 @@ preview for you to check, and delivers it only after you say so.
 No configuration is needed: every default store that exists is searched. These are
 `~/.claude/projects`, `~/.kiro/sessions`, and `~/.kiro/sessions/cli`.
 
-To change that, create `~/.config/ai-chat-export/config.toml`. You can also point
-`CHAT_EXPORT_CONFIG` or `--config` somewhere else. Every harness then reads the same file.
+**Where the config file lives.** Each project set up with the prompts above has its own optional
+config file, at `~/.config/ai-chat-export/projects/<project key>/config.toml`.
+- The project key is the project's absolute path with `/` replaced by `-`, the way Claude Code
+  names its project folders. For example, `/Users/me/src/app` becomes `-Users-me-src-app`.
+- The server finds the file through `--project`. If it doesn't exist, the defaults apply; there's
+  no fallback to a shared file.
+- `ai-chat-export stores --project <dir>` prints the exact path as `config.path`, and shows any
+  problems with the file.
+- Without `--project`, the lookup is `--config PATH`, then `CHAT_EXPORT_CONFIG`, then
+  `~/.config/ai-chat-export/config.toml`.
 
 ```toml
 [[store]]                     # a second Claude Code profile
@@ -112,8 +208,7 @@ patterns = [{ name = "internal-token", regex = "itk_[A-Za-z0-9]{32}" }]
 dir = "~/chat-exports/outbox" # where checked previews are delivered for a publisher to pick up
 ```
 
-`ai-chat-export stores` shows the stores it resolved, and any problems with the file. Problems
-are warnings: a bad config never stops the tool. The full reference is in
+Problems are warnings: a bad config never stops the tool. The full reference is in
 [docs/DESIGN.md](docs/DESIGN.md#stores-and-configuration).
 
 ## Develop
