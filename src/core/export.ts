@@ -418,6 +418,13 @@ export interface Delivery {
   delivered: string;
   bundle_digest: string;
   sessions: number;
+  /** Sessions left out because the user unchecked them in review. */
+  excluded: number;
+}
+
+export interface DeliverOptions {
+  /** File names of sessions to leave out (from review). The rest are delivered. */
+  exclude?: readonly string[];
 }
 
 /**
@@ -425,8 +432,16 @@ export interface Delivery {
  * (DESIGN.md "Preview, then deliver"). The bundle must pass the manifest schema and
  * `verifyBundle`. It's copied into a `.partial-` sibling, checked again, renamed into place, and
  * only then is the preview removed. It never overwrites a bundle.
+ *
+ * With `exclude`, the whole preview is still verified first, then only the kept files are copied,
+ * under a manifest listing just those sessions with a fresh `bundle_digest`. With nothing
+ * excluded the manifest is copied untouched.
  */
-export function deliverBundle(bundlePath: string, exportDir: string | undefined): Delivery {
+export function deliverBundle(
+  bundlePath: string,
+  exportDir: string | undefined,
+  options: DeliverOptions = {},
+): Delivery {
   if (!exportDir) {
     throw new ExportError(
       'no delivery directory: set [export] dir in the config file to deliver bundles',
@@ -455,6 +470,19 @@ export function deliverBundle(bundlePath: string, exportDir: string | undefined)
   if (problems.length)
     throw new ExportError(`the bundle changed since it was previewed: ${problems.join('; ')}`);
 
+  const m = manifest as Manifest;
+  const exclude = new Set(options.exclude ?? []);
+  const unknown = [...exclude].filter((f) => !m.sessions.some((s) => s.file === f));
+  if (unknown.length)
+    throw new ExportError(`not sessions in this bundle: ${unknown.slice(0, 3).join(', ')}`);
+  const kept = m.sessions.filter((s) => !exclude.has(s.file));
+  if (kept.length === 0) throw new ExportError('every session is unchecked; nothing to deliver');
+  let out: Manifest = m;
+  if (exclude.size > 0) {
+    const pruned: Manifest = { ...m, sessions: kept };
+    out = { ...pruned, bundle_digest: manifestDigest(pruned) };
+  }
+
   mkdirSync(exportDir, { recursive: true });
   const target = join(exportDir, name);
   if (existsSync(target))
@@ -462,7 +490,13 @@ export function deliverBundle(bundlePath: string, exportDir: string | undefined)
   const partial = join(exportDir, `${PARTIAL_PREFIX}${name}`);
   rmSync(partial, { recursive: true, force: true });
   try {
-    cpSync(source, partial, { recursive: true, errorOnExist: true });
+    if (exclude.size === 0) {
+      cpSync(source, partial, { recursive: true, errorOnExist: true });
+    } else {
+      mkdirSync(partial);
+      for (const s of kept) cpSync(join(source, s.file), join(partial, s.file));
+      writeFileSync(join(partial, MANIFEST), `${JSON.stringify(out, null, 2)}\n`, 'utf8');
+    }
     const copied = verifyBundle(partial);
     if (copied.length) throw new ExportError(`the copy didn't verify: ${copied.join('; ')}`);
     renameSync(partial, target);
@@ -471,6 +505,10 @@ export function deliverBundle(bundlePath: string, exportDir: string | undefined)
     throw error;
   }
   rmSync(source, { recursive: true, force: true });
-  const m = manifest as Manifest;
-  return { delivered: target, bundle_digest: m.bundle_digest, sessions: m.sessions.length };
+  return {
+    delivered: target,
+    bundle_digest: out.bundle_digest,
+    sessions: kept.length,
+    excluded: exclude.size,
+  };
 }

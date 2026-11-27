@@ -28,10 +28,12 @@ The project is now a TypeScript package: a core library with a CLI and an MCP se
   export sessions from **every** harness store on the machine, not only its own. One piece of
   work often spans harnesses.
 - Find the sessions behind a change (a branch, PR, or code review), and show the evidence for
-  each match. The human decides what to include.
+  each match. The human decides what to include, on a local review page where each session can
+  be read in full.
 - Scrub obvious credentials automatically, and let the user preview before anything leaves the
   preview location.
-- One core with three front ends: a library, a JSON-printing CLI, and an MCP server.
+- One core with three front ends: a library, a JSON-printing CLI, and an MCP server. The CLI and
+  the MCP server share a fourth, small one: the review page.
 - Run on macOS and Linux with Node 24 or later.
 
 **Non-goals**
@@ -39,7 +41,8 @@ The project is now a TypeScript package: a core library with a CLI and an MCP se
 - Publishing, uploading, remote manifests, or code-review integration. That's always a separate
   process, which reads the bundles this package delivers (see
   [Export, delivery, and the bundle contract](#export-delivery-and-the-bundle-contract)).
-- Network transports for MCP (HTTP or SSE). The server is local and stdio only.
+- Network transports for MCP (HTTP or SSE). MCP is local and stdio only. The one listener is
+  the [review page](#review-in-the-browser), on `127.0.0.1`.
 - Semantic or embedding search, or any LLM call from the package.
 - Editing, resuming, or replaying conversations.
 - Exporting part of a session. Sessions are exported whole.
@@ -60,18 +63,20 @@ The project is now a TypeScript package: a core library with a CLI and an MCP se
                                      │                                export (preview bundle)   │
                                      │                                         │ deliver        │
                                      └─────────────────────────────────────────┼────────────────┘
-       front ends: src/cli.ts (JSON) · src/mcp/ (stdio MCP server)             ▼
+ front ends: src/cli.ts (JSON) · src/mcp/ (stdio MCP) · src/review/ (loopback) ▼
                                                                    [export] dir ─▶ publisher
                                                                    (a separate process)
 ```
 
 - **The core (`src/core/`) is a plain library.** It has no MCP SDK, no front-end imports, no
-  argument parsing, and no `process.exit`, `process.argv`, or `process.exitCode`.
+  argument parsing, no networking modules (`node:http`, `node:net`, and the like), and no
+  `process.exit`, `process.argv`, or `process.exitCode`.
   `eslint.config.js` enforces this, and `test/boundary.test.ts` proves the rule fires.
 - **Front ends are thin.**
   - `src/cli.ts` exports `run(argv, io)`, which returns an exit code.
   - `src/bin.ts` is the executable.
   - `src/mcp/` registers the tools.
+  - `src/review/` serves the review page over loopback HTTP.
 - **One normalized model.** Each source produces a `Conversation`. Scrubbing, rendering, and
   search only know that model, so adding a harness means adding a source and nothing else.
 - **Formats vs. stores.**
@@ -94,13 +99,16 @@ src/
 │   ├── config.ts            stores and settings
 │   ├── sources/             base.ts, claude-code.ts, claude-markup.ts, kiro-v3.ts, kiro-cli-v2.ts
 │   ├── scrub.ts
-│   ├── render/              html.ts, markdown.ts, styles.ts, check.ts, tool-summary.ts
+│   ├── render/              html.ts, markdown.ts, styles.ts, check.ts, tool-summary.ts, review.ts
 │   ├── search/              git.ts, signals.ts, text.ts, dates.ts, find.ts, outline.ts
-│   └── export.ts            bundles, manifest, delivery
+│   ├── export.ts            bundles, manifest, delivery
+│   ├── review.ts            review state beside a preview bundle
+│   └── actions.ts           export and delivery wired to a loaded config
 ├── index.ts                 what ai-chat-export exports (re-exports the core)
 ├── cli.ts                   JSON-printing CLI: run(argv, io)
 ├── bin.ts                   executable entry
-└── mcp/                     thin MCP front end
+├── mcp/                     thin MCP front end
+└── review/                  thin loopback review server (server.ts)
 schemas/manifest.v2.json     JSON Schema for the bundle contract
 test/                        *.test.ts, fixtures/<format>/, expected/
 ```
@@ -1173,18 +1181,27 @@ previewed bundle is in the delivery directory.
    otherwise inside a new temp directory. `out_dir` is a parent, so several previews can share
    it.
    - It never writes inside `[export] dir`, and an `out_dir` there is refused.
-   - It returns a preview summary for the user to check.
-2. **Deliver.** `deliver_bundle(bundle_path)` moves a previewed bundle into `[export] dir`, where
-   a publisher picks it up. Before moving anything it checks that:
+   - It returns a preview summary and a `review_url`.
+2. **Review.** The user opens the [review page](#review-in-the-browser), reads each session, and
+   unchecks the ones to leave out. Their choices are saved beside the bundle.
+3. **Deliver.** `deliver_bundle(bundle_path)` moves the kept sessions of a previewed bundle into
+   `[export] dir`, where a publisher picks them up. Before moving anything it checks that:
    - the manifest passes schema validation
    - `bundle_digest` and every file's `sha256` still match, and there are no stray files, so
      nothing changed after the preview (`verifyBundle` in `export.ts`)
    - `[export] dir` is configured, and fails with a message saying to set it if not
+   - at least one session is still checked
+
+   With sessions unchecked, it copies only the kept files and writes a manifest listing just
+   those, with a fresh `bundle_digest`, after verifying the *whole* preview. With nothing
+   unchecked, the manifest and digest are delivered untouched. Either way the delivered bundle is
+   a plain format 2 bundle; nothing in it records what was dropped.
 
    It copies the bundle into a `.partial-<name>` sibling inside the target, renames it into
    place, and only then deletes the preview copy. It copies rather than renames because the
    temp directory may be on another filesystem.
    - It never overwrites an existing bundle.
+   - It removes the review state along with the preview.
    - Without `[export] dir`, bundles simply stay where they were previewed, which suits purely
      local use.
 
@@ -1194,6 +1211,46 @@ the same from preview to delivery.
 **Atomic writes.** A bundle never appears half-written under its final name, in either location.
 It's written into a dot-prefixed sibling, `.partial-<name>`, with `manifest.json` last, and then
 renamed. Publishers should ignore dot-prefixed entries.
+
+### Review in the browser
+
+Picking from a table in chat is the weak step: sessions are hard to tell apart until they've been
+read. So the agent exports a permissive set (the strong and possible candidates) as one preview,
+and the user picks on a local page where every session can be read in full.
+
+- **The page.** `http://127.0.0.1:<port>/b/<bundle name>/` lists the bundle's sessions: title and
+  ref, harness, start time, prompts, images, and redactions, each with a checkbox. Every session
+  starts checked. A title opens the rendered file in a new tab. A Done button records that the
+  user finished, and says to close the tab and tell the assistant.
+  - It's plain HTML with no JavaScript. Each checkbox and the Done button is a small form that
+    POSTs back and redirects to the page (`src/core/render/review.ts`).
+  - Every value is escaped, as in the exports, and the page has its own CSP: nothing loads, and
+    forms go back to the page's own origin only.
+- **Review state** sits beside the bundle, never inside it, in
+  `<parent>/.review-<bundle name>.json` (`src/core/review.ts`), so the bundle and its digest are
+  untouched until delivery.
+  - It holds `format` (1), the bundle name and `bundle_digest`, the `excluded` file names,
+    `updated_at`, and `done_at`. Writes are atomic.
+  - No file means everything is kept.
+  - A state saved for another digest, or naming files the manifest doesn't list, is an error,
+    never a silent reset.
+  - Any change after Done clears `done_at`.
+- **The server** (`src/review/server.ts`) is a front end, like the CLI and MCP.
+  - The MCP server starts it on the first `export_sessions` or `get_review` call, on a free port,
+    and closes it when the MCP connection closes. The link works as long as the chat's MCP server
+    runs. After a restart, `get_review` serves the bundle again and returns a new URL, and the
+    choices survive on disk.
+  - `ai-chat-export review BUNDLE_DIR` serves one bundle in the foreground for CLI use.
+  - It serves only bundles registered by its own process, by name, and only files their manifest
+    lists, each with the export CSP as a header too. URLs never carry paths.
+- **Guards.** It binds `127.0.0.1` only and makes no outbound requests.
+  - The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, against DNS rebinding.
+  - A POST must carry this origin in `Origin` (or `Sec-Fetch-Site: same-origin`), against
+    cross-site form posts. Bodies are capped at 4 KB.
+  - Responses send `nosniff`, `no-referrer`, `no-store`, and no CORS headers, and refuse framing.
+  - There's no token in the URL. Anything running as the user can already read the bundle on
+    disk. Other OS accounts on the same machine can reach `127.0.0.1` and so could view the page
+    while it runs; that's accepted for a single-user workstation.
 
 ### The bundle
 
@@ -1238,9 +1295,11 @@ ai-chat-export mcp [--config PATH]
 ```
 
 - **Code.** `src/mcp/server.ts` (`createServer`), `stdio.ts`, `clients.ts`, and `text.ts`. Every
-  tool is a core call: `findSessions`, `sessionOutline`, `exportWithConfig`, `deliverBundle`.
+  tool is a core call: `findSessions`, `sessionOutline`, `exportWithConfig`, `reviewSummary`,
+  `deliverReviewed`.
 - **Transport.** stdio only (`StdioServerTransport`). Logs go to stderr, never stdout, because
-  stdout carries the protocol. There's no network listener.
+  stdout carries the protocol. The only listener is the
+  [review page](#review-in-the-browser) on `127.0.0.1`, started on first use.
   - The server stops when the client closes the connection or stdin ends. The SDK transport
     doesn't treat end-of-stdin as a close by itself.
   - A test drives the built binary over real stdio, so stray stdout output would fail it.
@@ -1258,8 +1317,9 @@ ai-chat-export mcp [--config PATH]
 |---|---|---|---|
 | `find_sessions` | [Search](#search) | `readOnlyHint` | Safe |
 | `get_session_outline` | [Outline](#outline) | `readOnlyHint` | Safe |
-| `export_sessions` | Scrub, render, and write a preview bundle. Returns the preview summary. | none (writes only to a new local directory) | Safe |
-| `deliver_bundle` | Check a preview, then move it into `[export] dir` | `destructiveHint: false`, `idempotentHint: false` | **No.** This is the user's confirmation step. |
+| `export_sessions` | Scrub, render, and write a preview bundle. Returns the preview summary and `review_url`. | none (writes only to a new local directory) | Safe |
+| `get_review` | The kept and unchecked sessions of a preview, whether the user pressed Done, and `review_url` | `readOnlyHint` | Safe |
+| `deliver_bundle` | Check a preview, then move its kept sessions into `[export] dir` | `destructiveHint: false`, `idempotentHint: false` | **No.** This is the user's confirmation step. |
 
 The tools are registered with `McpServer.registerTool`, with zod input and output schemas.
 - **Results.** Each result has `structuredContent` (the JSON documented above) plus a short text
@@ -1269,36 +1329,50 @@ The tools are registered with `McpServer.registerTool`, with zod input and outpu
   `not_confirmed:`.
 
 **`export_sessions(refs, out_dir?, label?, description?, change?, metadata?, options?)`**
-- `refs` must be explicit. The tool never picks sessions.
+- `refs` must be explicit. The tool never picks sessions. The agent passes the strong and
+  possible candidates, and the user picks among them on the review page.
 - `change` takes the search shape plus `repo_path`. It records the change context and each
   session's overlap in the manifest.
 - `metadata` is a flat object of strings, copied into `extensions`.
 - `options` are the [render options](#render-options).
 - It returns:
-  - the bundle path and a `file://` path per session
+  - the bundle path, `review_url` (null, with a warning, if the page couldn't start), and a
+    `file://` path per session
   - per session: size, user turns, image count, and redactions per rule
   - the manifest path, `bundle_digest`, and warnings
 
-  It doesn't open a browser or a folder.
+  It doesn't open a browser or a folder. The agent gives the user the link.
+
+**`get_review(bundle_path)`** returns `included` and `excluded` (each `ref`, `file`, `title`),
+`done`, `updated_at`, and `review_url`. It registers the bundle with the review server again, so
+it also recovers the link after a restart. The agent calls it when the user says they're done,
+and repeats the result back before delivering.
 
 **Instructions and prompt**
 - **The server's `instructions` field** sets the hard rules:
-  - never export sessions the user didn't pick
+  - never deliver sessions the user didn't keep
   - show `reasons` verbatim
-  - repeat the chosen refs back before exporting
-  - say that images can't be scrubbed
+  - export the strong and possible candidates, and ask first only when the search is ambiguous
+    (several `likely_current` rows, or nothing above `time_only`)
+  - give the user `review_url`, say that redaction covers credentials only and that images can't
+    be scrubbed, and wait until they say they're done
+  - call `get_review` and repeat the kept and dropped refs before `deliver_bundle`
   - never paste transcript content into chat beyond what the tools return
-- **The `export-chats` MCP prompt** carries the workflow: find, present, pick, export, preview,
-  and deliver only after an explicit go-ahead.
+- **The `export-chats` MCP prompt** carries the workflow: find, export a permissive preview, link
+  the review page, read the review back, and deliver only after an explicit go-ahead.
 
 **Human checkpoints**
-- `export_sessions` takes only explicit refs.
-- Only `deliver_bundle` puts a bundle where a publisher can see it. Clients ask before running it,
-  and it checks that what's delivered is exactly what was previewed.
+- `export_sessions` takes only explicit refs, and writes only a local preview.
+- The user picks on the review page. `get_review` reads their choices back for the agent to
+  repeat.
+- Only `deliver_bundle` puts a bundle where a publisher can see it, and only its kept sessions.
+  Clients ask before running it, and it checks that every delivered file is exactly what was
+  previewed.
 - **Elicitation.** Where the client supports MCP elicitation, `deliver_bundle` also asks through
   `elicitInput` (a form with one `deliver` boolean). A decline moves nothing. It's an extra,
-  never the only gate: without elicitation, the client's tool approval is the gate. Selection
-  doesn't use elicitation; the agent asks in chat.
+  never the only gate: without elicitation, the client's tool approval is the gate. Its message
+  says how many sessions are kept and how many were unchecked. Selection doesn't use
+  elicitation; it happens on the review page.
 
 **Client support.** These are filled in by the maintainer's manual checks (ROADMAP Phase 5).
 `?` means not checked yet.
@@ -1322,7 +1396,7 @@ Every command prints JSON to stdout. Errors are JSON too
 (`{"error": {"code", "message"}}`), with a non-zero exit code: 1 for a failure, 2 for a usage
 error. Bad search input (a date, a store name, a limit) is `invalid_request` with exit 2. A git
 failure is `git_failed` with exit 1. `--config PATH` is accepted by every command except
-`version` and `help`.
+`version`, `help`, and `review`.
 
 ```bash
 ai-chat-export version
@@ -1333,7 +1407,8 @@ ai-chat-export find [--repo PATH] [--change [--base REF] [--pad 48h] [--untracke
 ai-chat-export outline REF [--repo PATH]
 ai-chat-export export REF [REF ...] [--out DIR] [--label TEXT] [--description TEXT] \
     [--change --repo PATH [--base REF]] [--meta KEY=VALUE ...] [--no-thinking] [--no-subagents] [--no-truncate]
-ai-chat-export deliver BUNDLE_DIR                      # verify the digest, move into [export] dir
+ai-chat-export review BUNDLE_DIR [--port N]            # serve its review page on 127.0.0.1
+ai-chat-export deliver BUNDLE_DIR                      # verify, move kept sessions to [export] dir
 ai-chat-export smoke                                   # parse and render every session; counts only
 ai-chat-export mcp
 ```
@@ -1521,3 +1596,9 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | Releases attach the `npm pack` tarball, and the documented global install uses its URL | `npm install -g github:…` fails: npm prepares global git dependencies without dev dependencies, so `tsc` is missing. The tarball carries `dist/`, so it installs without a build and stays GitHub-only. |
 | 2026-11-27 | The setup prompts register the server per project only: Claude Code `--scope local`, Kiro's workspace `.kiro/settings/mcp.json` listed in `.git/info/exclude`. The package still installs once per machine with npm. | The maintainer's rule for the team: never register at the user level. Local scope and the git exclude keep machine-specific absolute paths out of the repo. |
 | 2026-11-27 | Per-project config at `~/.config/ai-chat-export/projects/<project key>/config.toml`, found through `--project`, with no fallback to the user-level file | It lives under the home folder, like Claude Code's per-project folders, and keeps one project's settings from leaking into another. |
+| 2026-11-27 | The user picks sessions on a local review page, and the agent exports a permissive preview (strong and possible candidates) | Sessions are hard to tell apart from a table in chat. Reading each one in full is the real check, and unchecking is cheap. Supersedes picking refs in chat before export. |
+| 2026-11-27 | Every session starts checked on the review page | The export is already the agent's shortlist, and the user's job is to drop what doesn't belong. |
+| 2026-11-27 | A loopback HTTP server for the review page, in its own front end (`src/review/`), started on first use inside the MCP process | A browser is the natural viewer for the HTML, and only a server can take the user's choices back. It lives as long as the chat. The core stays free of networking, enforced by lint. Amends "stdio only": MCP stays stdio. |
+| 2026-11-27 | Review state in a dot-prefixed sidecar beside the bundle, not inside it | The bundle, its digest, and `verifyBundle` stay exactly as previewed until delivery, and publishers already ignore dot-prefixed entries. |
+| 2026-11-27 | Delivery verifies the whole preview, then writes only the kept files under a manifest with a fresh digest; with nothing unchecked it's untouched | Every delivered byte is still what was previewed, and the result is a plain format 2 bundle, so publishers need no change. |
+| 2026-11-27 | The review server is guarded by the loopback bind, a Host check, and an Origin check, with no URL token | These stop other machines, DNS rebinding, and cross-site form posts. A token would only add protection from other OS accounts on the same machine, and a self-minted secret is homemade auth. The maintainer accepted that trade-off. |

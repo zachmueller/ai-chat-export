@@ -34,6 +34,14 @@ describe('cli', () => {
     expect((await cli('deliver')).code).toBe(2);
   });
 
+  it('refuses review without exactly one bundle, a bad port, or a folder that is not a bundle', async () => {
+    expect(JSON.parse((await cli('review')).out).error.code).toBe('usage');
+    expect(JSON.parse((await cli('review', '/x', '--port', 'abc')).out).error.code).toBe('usage');
+    const r = await cli('review', '/nowhere');
+    expect(r.code).toBe(1);
+    expect(JSON.parse(r.out).error.code).toBe('export_failed');
+  });
+
   it('reports unknown commands as JSON errors', async () => {
     const r = await cli('frobnicate');
     expect(r.code).toBe(2);

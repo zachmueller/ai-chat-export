@@ -218,7 +218,27 @@ DESIGN.md under "Client support", and add client names to `src/mcp/clients.ts`.
   - tool annotations are respected for auto-approve
   - elicitation is supported
 - [ ] Adjust how much the text table, instructions, and tool descriptions carry on their own.
-- [ ] End to end in each harness: search, pick, export to a preview, then deliver.
+- [ ] End to end in each harness: search, export a preview, review it in the browser, then
+      deliver.
+
+## Phase 6: browser review
+
+- [x] Review state beside the bundle (`src/core/review.ts`): `.review-<name>.json`, everything
+      kept by default, atomic writes, stale or damaged state is an error.
+- [x] Delivery applies the review: verify the whole preview, copy only the kept files under a
+      manifest with a fresh digest, refuse when nothing is kept, remove the review state.
+- [x] The review page (`src/core/render/review.ts`): no JavaScript, escaped, its own CSP, one
+      form per checkbox, and a Done button.
+- [x] The loopback server (`src/review/server.ts`): `127.0.0.1` only, registered bundles only,
+      Host and Origin checks, capped bodies, closed with the MCP connection.
+- [x] MCP: `review_url` from `export_sessions`, a read-only `get_review`, and `deliver_bundle`
+      with the review applied. The instructions and the `export-chats` prompt move picking to
+      the review page.
+- [x] CLI: `review BUNDLE_DIR [--port N]`, and `deliver` applies the review.
+- [x] Lint: the core may not import `src/review/` or any networking module.
+- [x] Tests for the state, the page, pruned delivery, the server's guards, and the MCP flow.
+- [ ] Manual: in each harness, the review link is clickable and opens the browser (folded into
+      [manual-checks.md](manual-checks.md) step 5).
 
 ## Future
 

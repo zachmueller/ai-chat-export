@@ -6,7 +6,8 @@ You can do it from any MCP-capable harness, and it searches every other harness'
 It reads the sessions that Claude Code, Kiro IDE, and Kiro CLI keep on disk, so a Kiro session
 can find and export the Claude Code sessions behind the same piece of work. Each export is one
 HTML file per session. The files use inline CSS and images, make no network requests, and are
-readable without JavaScript. Credentials are scrubbed before rendering.
+readable without JavaScript. Credentials are scrubbed before rendering. You pick what to keep on
+a small review page in your browser, served from your own machine.
 
 ## Status
 
@@ -20,10 +21,14 @@ What it does:
 1. **Find sessions** by text, by time, or by the change you're working on, across every
    harness's sessions on this machine. For a change, it ranks the sessions that edited your
    changed files or made your commits, and shows the evidence for each one.
-2. **Export a preview.** Each session you pick becomes a scrubbed HTML file, laid out user-first:
+2. **Export a preview.** Each likely session becomes a scrubbed HTML file, laid out user-first:
    your prompts stand out, and the agent's work is collapsed.
-3. **Deliver it,** once you've checked the preview, to a folder you configure. Any separate
-   process can pick it up from there. This package never uploads anything itself.
+3. **Review it in your browser.** The agent gives you a link to a local page
+   (`http://127.0.0.1:…`) listing every exported session. Open each one to read it in full, and
+   uncheck any that shouldn't go out. Your choices are saved as you click.
+4. **Deliver it,** once you tell the agent you're done, to a folder you configure. Only the
+   sessions you kept are delivered. Any separate process can pick them up from there. This
+   package never uploads anything itself.
 
 ## Install
 
@@ -172,8 +177,13 @@ If the harness finds an older Node, the server exits with a message saying so on
 
 **Using it.** Ask your agent to "export the chats for my branch" or "find yesterday's Kiro chat
 about the parser". In clients that show MCP prompts, the `export-chats` prompt walks through the
-whole workflow. The agent shows you candidates with their reasons, and you pick. It exports a
-preview for you to check, and delivers it only after you say so.
+whole workflow. The agent shows you candidates with their reasons and exports the likely ones as
+a preview. It gives you a review page link, where you read each session and uncheck any you
+don't want. When you tell it you're done, it repeats back what you kept, and delivers only after
+you say so.
+
+Without a harness, `ai-chat-export review BUNDLE_DIR` serves the same page for a bundle made
+with `ai-chat-export export`, and `ai-chat-export deliver BUNDLE_DIR` delivers what you kept.
 
 ## Configure
 
@@ -247,10 +257,11 @@ scripts/install.sh
 
 ## Privacy
 
-Everything runs locally. The package makes no network calls, and the MCP server talks to its
-harness over stdio only. Transcripts contain private code and prompts, so real transcripts and
-exported HTML must never be committed. Test fixtures are small, and either hand-written or
-scrubbed.
+Everything runs locally. The package makes no outbound network calls, and the MCP server talks
+to its harness over stdio only. The review page is served on `127.0.0.1` only, while the chat
+that exported it is open, and refuses requests from other sites. Transcripts contain private code
+and prompts, so real transcripts and exported HTML must never be committed. Test fixtures are
+small, and either hand-written or scrubbed.
 
 ## License
 

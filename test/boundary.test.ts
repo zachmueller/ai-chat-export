@@ -22,6 +22,10 @@ describe('core boundary', () => {
     ['the bin entry', `import '../bin.js';`],
     ['parseArgs', `import { parseArgs } from 'node:util';`],
     ['a re-export from the SDK', `export * from '@modelcontextprotocol/sdk/types.js';`],
+    ['the review server', `import { startReviewServer } from '../review/server.js';`],
+    ['node:http', `import { createServer } from 'node:http';`],
+    ['bare net', `import { connect } from 'net';`],
+    ['node:https', `import { request } from 'node:https';`],
   ])('blocks %s in the core', async (_label, code) => {
     expect(await ruleIds(core, `${code}\nexport {};\n`)).toContain('no-restricted-imports');
   });
@@ -37,6 +41,16 @@ describe('core boundary', () => {
   it('allows ordinary core imports', async () => {
     const code = `import { inspect } from 'node:util';\nimport { VERSION } from './version.js';\nexport const v = inspect(VERSION);\n`;
     expect(await ruleIds(core, code)).toEqual([]);
+  });
+
+  it("allows the core's own review module", async () => {
+    const code = `import { readReview } from './review.js';\nexport const r = readReview;\n`;
+    expect(await ruleIds(core, code)).toEqual([]);
+  });
+
+  it('allows node:http in the review front end', async () => {
+    const code = `import { createServer } from 'node:http';\nexport const s = createServer;\n`;
+    expect(await ruleIds('src/review/server.ts', code)).toEqual([]);
   });
 
   it('allows the SDK outside the core', async () => {

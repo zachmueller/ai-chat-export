@@ -12,13 +12,14 @@ export { BUILT_IN_RULES, scrub, Scrubber, type RedactionCounts, type ScrubRule }
 export {
   DEFAULT_RENDER_OPTIONS,
   HtmlRenderer,
+  CSP,
   renderHtml,
   type RenderOptions,
 } from './render/html.js';
 export { problems as htmlProblems } from './render/check.js';
 export * from './export.js';
 export { manifestJsonSchema, manifestProblems, manifestSchema } from './manifest.js';
-export { exportWithConfig, type ExportAction } from './actions.js';
+export { deliverReviewed, exportWithConfig, type ExportAction } from './actions.js';
 export * from './config.js';
 export { DateError, DATE_FORMS, parseBound, parseDuration } from './search/dates.js';
 export {
@@ -40,3 +41,22 @@ export {
 } from './search/find.js';
 export { sessionOutline, type Outline } from './search/outline.js';
 export { availableSources, defaultSources } from './sources/registry.js';
+export {
+  markDone,
+  readManifest,
+  readReview,
+  removeReview,
+  REVIEW_FORMAT,
+  reviewPath,
+  reviewSummary,
+  setIncluded,
+  type ReviewEntry,
+  type ReviewState,
+  type ReviewSummary,
+} from './review.js';
+export {
+  renderReviewIndex,
+  renderReviewPage,
+  REVIEW_CSP,
+  type ReviewIndexEntry,
+} from './render/review.js';

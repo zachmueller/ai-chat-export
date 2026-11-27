@@ -22,14 +22,17 @@ Read these before making changes:
   export live in `src/core/`.
   - The core has no MCP SDK, no front-end imports, and no argument parsing. It never touches
     `process.exit`, `process.argv`, or `process.exitCode`.
-  - `src/cli.ts`, `src/bin.ts`, and `src/mcp/` stay thin.
+  - The core has no networking modules (`node:http`, `node:net`, and the like).
+  - `src/cli.ts`, `src/bin.ts`, `src/mcp/`, and `src/review/` stay thin.
   - ESLint enforces the boundary, and `test/boundary.test.ts` proves the rule fires. Don't
     weaken either one.
 - **Tolerate format drift.** Every transcript format is private and changes between versions.
   - Ignore unknown record types and fields, and skip malformed lines.
   - When you find a new shape, update DESIGN.md "Transcript formats" and add a fixture.
 - **Privacy.**
-  - The package makes no network calls. The MCP server is stdio only.
+  - The package makes no outbound network calls. MCP is stdio only. The one listener is the
+    review page (`src/review/`), bound to `127.0.0.1` with Host and Origin checks. Never widen
+    the bind.
   - Never commit real transcripts or exported HTML. Fixtures under `test/fixtures/` are
     hand-written or scrubbed.
   - Search and outline results are scrubbed and carry no transcript content beyond titles,
@@ -59,12 +62,14 @@ npm run format             # Prettier --write
 npm test                   # Vitest
 node dist/bin.js version   # run the built CLI
 node dist/bin.js mcp       # run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 or =/path logs the client name)
+node dist/bin.js review BUNDLE_DIR   # serve a bundle's review page on 127.0.0.1
 ```
 
 - **The MCP server** (`src/mcp/`) is thin: every tool calls the core (`findSessions`,
-  `sessionOutline`, `exportWithConfig`, `deliverBundle`). Never write to stdout from server code,
-  because stdout carries the protocol. `test/mcp.test.ts` includes a stdio round trip against
-  `dist/`, so run `npm run build` before `npm test` when you change it.
+  `sessionOutline`, `exportWithConfig`, `reviewSummary`, `deliverReviewed`). It starts the
+  review server (`src/review/`) on first use and closes it with the connection. Never write to
+  stdout from server code, because stdout carries the protocol. `test/mcp.test.ts` includes a
+  stdio round trip against `dist/`, so run `npm run build` before `npm test` when you change it.
 - **Manual harness checks** are in `docs/manual-checks.md`. Their results go into DESIGN.md
   "Client support" and `src/mcp/clients.ts`.
 - **Schema and goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` also regenerates

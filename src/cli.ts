@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { exportWithConfig } from './core/actions.js';
+import { deliverReviewed, exportWithConfig } from './core/actions.js';
 import {
   availableSourcesFor,
   loadConfig,
@@ -11,7 +11,6 @@ import {
 } from './core/config.js';
 import {
   DateError,
-  deliverBundle,
   ExportError,
   findSessions,
   GitError,
@@ -27,6 +26,7 @@ import {
   type TranscriptSource,
 } from './core/index.js';
 import { serveStdio } from './mcp/stdio.js';
+import { startReviewServer } from './review/server.js';
 
 /** Where the CLI writes. Tests pass their own; `bin.ts` passes the process streams. */
 export interface CliIO {
@@ -61,7 +61,10 @@ Commands:
       --meta KEY=VALUE     copied into the manifest's extensions (repeatable)
       --no-thinking --no-subagents --no-truncate
       --change --repo PATH [--base REF]   record the change and each session's signals
-  deliver BUNDLE_DIR     verify a checked preview and move it into [export] dir
+  review BUNDLE_DIR      serve the bundle's review page on 127.0.0.1 until interrupted;
+                         prints {"url"} first. Unchecked sessions are left out on delivery.
+      --port N             port to listen on (default: any free port)
+  deliver BUNDLE_DIR     verify a reviewed preview and move the kept sessions into [export] dir
   mcp                    run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 logs the client
                          name and version to stderr; CHAT_EXPORT_LOG_CLIENT=/path appends them to
                          that file)
@@ -122,9 +125,11 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
         });
         if (positionals.length !== 1) throw new UsageError('deliver takes exactly one BUNDLE_DIR');
         const config = loadFrom(values);
-        json(io, deliverBundle(resolve(positionals[0] as string), config.export.dir));
+        json(io, deliverReviewed(resolve(positionals[0] as string), config.export.dir));
         return 0;
       }
+      case 'review':
+        return await reviewCommand(rest, io);
       case 'mcp': {
         const { values, positionals } = parseArgs({
           args: rest,
@@ -185,6 +190,34 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
   }
   error(io, 'unknown_command', `Unknown command '${command}'. Run 'ai-chat-export help'.`);
   return 2;
+}
+
+/** Serves one bundle's review page in the foreground until SIGINT or SIGTERM. */
+async function reviewCommand(args: string[], io: CliIO): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    strict: true,
+    options: { port: { type: 'string' } },
+  });
+  if (positionals.length !== 1) throw new UsageError('review takes exactly one BUNDLE_DIR');
+  const port = values.port === undefined ? 0 : Number(values.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new UsageError('--port must be a port number');
+  const server = await startReviewServer({ port, log: (line) => io.err(`${line}\n`) });
+  try {
+    const url = server.register(resolve(positionals[0] as string));
+    json(io, { url, bundle: resolve(positionals[0] as string) });
+  } catch (e) {
+    await server.close();
+    throw e;
+  }
+  await new Promise<void>((done) => {
+    process.once('SIGINT', done);
+    process.once('SIGTERM', done);
+  });
+  await server.close();
+  return 0;
 }
 
 function isParseArgsError(e: unknown): boolean {

@@ -1,17 +1,20 @@
-// The MCP front end (DESIGN.md "MCP server"): four tools, the hard rules as server
+// The MCP front end (DESIGN.md "MCP server"): five tools, the hard rules as server
 // instructions, and the `export-chats` workflow prompt. Thin: every operation is a core call.
+// The review page it links to is served by src/review/, started on the first export.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import {
   availableSourcesFor,
   DateError,
-  deliverBundle,
+  deliverReviewed,
   ExportError,
   exportWithConfig,
   findSessions,
   GitError,
   loadConfig,
+  readManifest,
+  reviewSummary,
   SearchError,
   sessionOutline,
   SessionNotFound,
@@ -19,29 +22,31 @@ import {
   type Config,
   type FindRequest,
 } from '../core/index.js';
+import { lazyReviewServer, type LazyReviewServer } from '../review/server.js';
 import { formatForClient } from './clients.js';
-import { deliveryText, findText, outlineText, previewText } from './text.js';
+import { deliveryText, findText, outlineText, previewText, reviewText } from './text.js';
 
 export const INSTRUCTIONS = `ai-chat-export finds, previews and exports local AI coding-assistant sessions (Claude Code, Kiro IDE, Kiro CLI) as self-contained HTML. It searches every harness store on this machine, whichever harness is calling.
 
+The user picks sessions on a local review page, not in chat: export_sessions writes a local preview and returns review_url, where the user reads each session and unchecks the ones to leave out.
+
 Hard rules:
-- Never export sessions the user didn't pick. find_sessions only suggests; show its table and let the user choose.
-- Show each candidate's reasons verbatim. Refer to sessions by ref (e.g. claude-code:0e75e567), not by rank.
-- Repeat the chosen refs back to the user before calling export_sessions.
-- After export_sessions, tell the user where the preview is, that redaction covers credentials only, and that images can't be scrubbed. Ask them to check the files.
-- Call deliver_bundle only after the user has explicitly said the preview is fine.
-- Never paste transcript content into the chat beyond what the tools return.
-- If more than one row has likely_current, ask which session the user means.`;
+- Never deliver sessions the user didn't keep. Only deliver_bundle puts anything where a publisher can see it.
+- Show find_sessions' reasons verbatim. Refer to sessions by ref (e.g. claude-code:0e75e567), not by rank.
+- Export the strong and possible candidates as one preview. Ask in chat first only when the search is ambiguous: several likely_current rows, or nothing above time_only.
+- After export_sessions, give the user review_url as a link, and say that redaction covers credentials only and that images can't be scrubbed. Then wait until they say they're done.
+- Before deliver_bundle, call get_review and repeat the kept and dropped refs back to the user. Call deliver_bundle only after they explicitly say to go ahead.
+- Never paste transcript content into the chat beyond what the tools return.`;
 
 export const WORKFLOW = `Help me export AI chat sessions with the ai-chat-export tools.
 
 1. Find candidates with find_sessions.
    - For "the chats behind my change/branch/PR/review": pass repo_path (this repository's absolute path) and change: {}.
    - For "this session" or "the chat about X": pass query and/or since; add repo_path to stay in this repository.
-   - Show me the results as a table: ref, harness, title, when, prompts, and the reasons verbatim. Flag likely_current rows.
-2. Let me choose. I may say "1 and 3", "drop the Kiro one", or "also look for X"; re-run find_sessions with other filters as often as I like. Use get_session_outline when I can't tell sessions apart.
-3. Repeat the chosen refs back to me, then call export_sessions with them (and the same change and repo_path for a change bundle).
-4. Show me the preview: each file with its size, prompts, images and redactions, and the folder. Say that redaction covers credentials only and that images can't be scrubbed.
+   - Show me the results briefly as a table: ref, harness, title, when, prompts, and the reasons verbatim. Flag likely_current rows.
+2. Export a permissive preview: call export_sessions with the strong and possible candidates (and the same change and repo_path for a change bundle). If the search was ambiguous, or found nothing above time_only, ask me first. Re-run find_sessions if I ask you to look for more.
+3. Give me the review_url as a link. On that page I read each session in full and uncheck any I don't want; my choices are saved as I go. Say that redaction covers credentials only and that images can't be scrubbed. Then wait until I say I'm done.
+4. Call get_review with the bundle path and repeat back which refs I kept and which I dropped. If I dropped everything, say there's nothing to deliver.
 5. Wait until I explicitly confirm. Then call deliver_bundle with the bundle path, and report where it went.`;
 
 export interface ServerOptions {
@@ -52,6 +57,8 @@ export interface ServerOptions {
   logClient?: boolean;
   now?: () => Date;
   log?: (line: string) => void;
+  /** The review page server, started on first use. Default: a new one, closed with the server. */
+  review?: LazyReviewServer;
 }
 
 const changeShape = {
@@ -101,6 +108,18 @@ export function createServer(options: ServerOptions = {}): McpServer {
     options.config ?? loadConfig(options.configPath ? { path: options.configPath } : {});
   const now = options.now ?? (() => new Date());
   const log = options.log ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const review = options.review ?? lazyReviewServer({ log });
+  const reviewUrl = async (bundle: string, warnings: string[]): Promise<string | null> => {
+    try {
+      return (await review.get()).register(bundle);
+    } catch (e) {
+      if (e instanceof ExportError) throw e;
+      warnings.push(
+        `the review page couldn't start (${e instanceof Error ? e.message : 'unknown error'}); open the files directly`,
+      );
+      return null;
+    }
+  };
   const server = new McpServer(
     { name: 'ai-chat-export', version: VERSION },
     { instructions: INSTRUCTIONS, capabilities: { tools: {}, prompts: {} } },
@@ -121,6 +140,11 @@ export function createServer(options: ServerOptions = {}): McpServer {
   server.server.oninitialized = () => {
     client();
   };
+  if (!options.review) {
+    server.server.onclose = () => {
+      void review.close();
+    };
+  }
 
   server.registerTool(
     'find_sessions',
@@ -263,11 +287,18 @@ export function createServer(options: ServerOptions = {}): McpServer {
       title: 'Export a preview',
       description:
         'Scrubs credentials from the chosen sessions and renders each to one self-contained HTML file, ' +
-        'in a new preview bundle with manifest.json. Only pass refs the user chose. It writes to a new ' +
-        'local folder (a temp folder by default) and never where a publisher picks bundles up; that is ' +
-        "deliver_bundle's job, after the user has checked the preview.",
+        'in a new preview bundle with manifest.json, and returns review_url: a page on this machine ' +
+        '(127.0.0.1) where the user reads each session and unchecks the ones to leave out. Pass the ' +
+        'strong and possible candidates from find_sessions. It writes to a new local folder (a temp ' +
+        "folder by default) and never where a publisher picks bundles up; that is deliver_bundle's " +
+        'job, after the user has reviewed the preview.',
       inputSchema: {
-        refs: z.array(z.string()).min(1).describe('The refs the user chose.'),
+        refs: z
+          .array(z.string())
+          .min(1)
+          .describe(
+            'Candidate refs from find_sessions. The user picks among them on the review page.',
+          ),
         out_dir: z
           .string()
           .optional()
@@ -298,6 +329,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         bundle: z.string(),
         manifest: z.string(),
         bundle_digest: z.string(),
+        review_url: z.string().nullable(),
         kind: z.enum(['change', 'adhoc']),
         sessions: z.array(
           z.looseObject({ ref: z.string(), file: z.string(), file_url: z.string() }),
@@ -314,7 +346,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
       },
     },
     (args) =>
-      guard(() => {
+      guard(async () => {
         const o = args.options ?? {};
         const preview = exportWithConfig(
           {
@@ -353,7 +385,44 @@ export function createServer(options: ServerOptions = {}): McpServer {
           },
           config,
         );
-        return ok(previewText(preview), preview as unknown as Record<string, unknown>);
+        const warnings = [...preview.warnings];
+        const url = await reviewUrl(preview.bundle, warnings);
+        const result = { ...preview, review_url: url, warnings };
+        return ok(previewText(result), result as unknown as Record<string, unknown>);
+      }),
+  );
+
+  server.registerTool(
+    'get_review',
+    {
+      title: "Read the user's review",
+      description:
+        'Which sessions of a preview bundle the user kept and which they unchecked on the review ' +
+        'page, whether they pressed Done, and the review_url (served again if the server restarted). ' +
+        'Call it when the user says they are done reviewing, and repeat the result back before ' +
+        'deliver_bundle.',
+      inputSchema: {
+        bundle_path: z.string().describe('The bundle path export_sessions returned.'),
+      },
+      outputSchema: {
+        bundle: z.string(),
+        bundle_digest: z.string(),
+        review_url: z.string().nullable(),
+        included: z.array(z.object({ ref: z.string(), file: z.string(), title: z.string() })),
+        excluded: z.array(z.object({ ref: z.string(), file: z.string(), title: z.string() })),
+        done: z.boolean(),
+        updated_at: z.string().nullable(),
+        warnings: z.array(z.string()),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (args) =>
+      guard(async () => {
+        const summary = reviewSummary(args.bundle_path);
+        const warnings: string[] = [];
+        const url = await reviewUrl(summary.bundle, warnings);
+        const result = { ...summary, review_url: url, warnings };
+        return ok(reviewText(result), result as unknown as Record<string, unknown>);
       }),
   );
 
@@ -363,9 +432,10 @@ export function createServer(options: ServerOptions = {}): McpServer {
       title: 'Deliver a checked preview',
       description:
         'Moves a preview bundle from export_sessions into the configured delivery folder ([export] dir), ' +
-        'where a separate publishing process picks it up. Call it only after the user has looked at the ' +
-        'preview and explicitly said to go ahead. It verifies that nothing changed since the preview and ' +
-        'never overwrites a bundle.',
+        'where a separate publishing process picks it up. Only the sessions the user kept on the review ' +
+        'page are delivered, under a manifest listing just those. Call it only after get_review and the ' +
+        "user's explicit go-ahead. It verifies that nothing changed since the preview, removes the " +
+        'preview afterwards, and never overwrites a bundle.',
       inputSchema: {
         bundle_path: z.string().describe('The bundle path export_sessions returned.'),
       },
@@ -373,6 +443,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         delivered: z.string(),
         bundle_digest: z.string(),
         sessions: z.number(),
+        excluded: z.number(),
       },
       annotations: {
         readOnlyHint: false,
@@ -392,9 +463,16 @@ export function createServer(options: ServerOptions = {}): McpServer {
         // Clients that support elicitation get a confirmation from the server itself. It's an
         // extra: the client's tool approval is the gate either way.
         if (server.server.getClientCapabilities()?.elicitation) {
+          const manifest = readManifest(args.bundle_path);
+          const kept = reviewSummary(args.bundle_path, manifest);
+          const total = manifest.sessions.length;
+          if (kept.included.length === 0) {
+            return fail('export_failed', 'every session is unchecked; nothing to deliver');
+          }
+          const dropped = kept.excluded.length ? ` (${kept.excluded.length} unchecked)` : '';
           const answer = await server.server.elicitInput({
             mode: 'form',
-            message: `Deliver ${args.bundle_path} to ${config.export.dir}? A publisher may pick it up from there.`,
+            message: `Deliver ${kept.included.length} of ${total} session(s)${dropped} from ${args.bundle_path} to ${config.export.dir}? A publisher may pick it up from there.`,
             requestedSchema: {
               type: 'object',
               properties: {
@@ -407,7 +485,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
             return fail('not_confirmed', 'the user did not confirm delivery; nothing was moved');
           }
         }
-        const delivery = deliverBundle(args.bundle_path, config.export.dir);
+        const delivery = deliverReviewed(args.bundle_path, config.export.dir);
         return ok(deliveryText(delivery), delivery as unknown as Record<string, unknown>);
       }),
   );
@@ -417,7 +495,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
     {
       title: 'Export chats',
       description:
-        'Find, pick, preview and deliver AI chat sessions, with the human steps in place.',
+        'Find, preview, review in the browser and deliver AI chat sessions, with the human steps in place.',
       argsSchema: {
         what: z
           .string()

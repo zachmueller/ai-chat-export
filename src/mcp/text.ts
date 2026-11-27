@@ -1,6 +1,6 @@
 // Short text versions of tool results, for clients that show the model text content only. The
 // full result is always in `structuredContent`.
-import type { Delivery, FindResult, Outline, Preview } from '../core/index.js';
+import type { Delivery, FindResult, Outline, Preview, ReviewSummary } from '../core/index.js';
 
 const cell = (s: string | null | undefined) => (s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 
@@ -51,7 +51,7 @@ export function outlineText(o: Outline): string {
   return lines.join('\n') + warnings(o.warnings);
 }
 
-export function previewText(p: Preview): string {
+export function previewText(p: Preview & { review_url: string | null }): string {
   const rows = p.sessions.map(
     (s) =>
       `| ${s.ref} | ${cell(s.title)} | ${s.user_turns} | ${s.images} | ` +
@@ -59,16 +59,39 @@ export function previewText(p: Preview): string {
         Object.entries(s.redactions)
           .map(([k, n]) => `${k} ${n}`)
           .join(', ') || 'none'
-      } | ${s.file_url} |`,
+      } |`,
   );
+  const review = p.review_url
+    ? `Review page: ${p.review_url}\nGive the user this link. There they read each session and uncheck any to leave out; every session starts checked.`
+    : `No review page is available. The files are in ${p.bundle}; ask the user which refs to drop.`;
   return (
-    `Preview bundle: ${p.bundle}\nDigest: ${p.bundle_digest}\n\n` +
-    `| ref | title | prompts | images | redactions | file |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n\n` +
+    `${review}\n\nPreview bundle: ${p.bundle}\nDigest: ${p.bundle_digest}\n\n` +
+    `| ref | title | prompts | images | redactions |\n|---|---|---|---|---|\n${rows.join('\n')}\n\n` +
     `Redaction covers credentials only. Images can't be scrubbed${p.total_images ? `, and this bundle has ${p.total_images}: check them` : ''}. ` +
-    `Ask the user to open the files and confirm before calling deliver_bundle.${warnings(p.warnings)}`
+    `Wait until the user says they're done, then call get_review and repeat the kept and dropped refs before deliver_bundle.${warnings(p.warnings)}`
+  );
+}
+
+export function reviewText(
+  r: ReviewSummary & { review_url: string | null; warnings: string[] },
+): string {
+  const list = (entries: ReviewSummary['included']) =>
+    entries.length
+      ? entries.map((e) => `- ${e.ref}: ${e.title.replace(/\s+/g, ' ')}`).join('\n')
+      : '- none';
+  const status = r.done
+    ? 'The user pressed Done on the review page.'
+    : 'The user has not pressed Done on the review page; confirm in chat that they have finished.';
+  const nothing =
+    r.included.length === 0 ? '\n\nEvery session is unchecked: there is nothing to deliver.' : '';
+  return (
+    `${status}\nBundle: ${r.bundle}${r.review_url ? `\nReview page: ${r.review_url}` : ''}\n\n` +
+    `Kept (${r.included.length}):\n${list(r.included)}\n\nDropped (${r.excluded.length}):\n${list(r.excluded)}` +
+    `${nothing}${warnings(r.warnings)}`
   );
 }
 
 export function deliveryText(d: Delivery): string {
-  return `Delivered ${d.sessions} session(s) to ${d.delivered}\nDigest: ${d.bundle_digest}`;
+  const dropped = d.excluded ? `, leaving out ${d.excluded} unchecked` : '';
+  return `Delivered ${d.sessions} session(s)${dropped} to ${d.delivered}\nDigest: ${d.bundle_digest}`;
 }

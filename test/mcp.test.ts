@@ -4,21 +4,30 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { cpSync, existsSync, readdirSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fromDocument, type Config } from '../src/core/config.js';
 import { formatForClient } from '../src/mcp/clients.js';
+import { MANIFEST, readManifest, reviewPath, setIncluded } from '../src/core/index.js';
 import { createServer, INSTRUCTIONS } from '../src/mcp/server.js';
+import { lazyReviewServer, type LazyReviewServer } from '../src/review/server.js';
+import { previewBundle } from './support/bundle.js';
 import { fixture, tempDir, utc } from './support/fixtures.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 let stores: string;
 let outbox: string;
 let config: Config;
+let review: LazyReviewServer;
+
+afterEach(async () => {
+  await review.close();
+});
 
 beforeEach(() => {
+  review = lazyReviewServer({ log: () => {} });
   stores = tempDir();
   cpSync(fixture('claude-code', 'index'), join(stores, 'claude'), { recursive: true });
   cpSync(fixture('kiro-v3'), join(stores, 'kiro'), { recursive: true });
@@ -44,6 +53,7 @@ async function connect(
     now: () => options.now ?? utc('2026-11-27T09:00:00Z'),
     logClient: true,
     log: (l) => logs.push(l),
+    review,
   });
   const client = new Client(
     { name: options.name ?? 'test-client', version: '1.0' },
@@ -78,8 +88,10 @@ describe('mcp server', () => {
       'deliver_bundle',
       'export_sessions',
       'find_sessions',
+      'get_review',
       'get_session_outline',
     ]);
+    expect(byName.get_review?.annotations?.readOnlyHint).toBe(true);
     expect(byName.find_sessions?.annotations?.readOnlyHint).toBe(true);
     expect(byName.get_session_outline?.annotations?.readOnlyHint).toBe(true);
     expect(byName.export_sessions?.annotations).toMatchObject({
@@ -98,6 +110,8 @@ describe('mcp server', () => {
     });
     const body = (prompt.messages[0]?.content as { text: string }).text;
     expect(body).toContain('Wait until I explicitly confirm');
+    expect(body).toContain('review_url');
+    expect(INSTRUCTIONS).toContain("Never deliver sessions the user didn't keep");
     expect(body).toContain('What I want to export: the parser chats');
     expect(logs).toEqual(['ai-chat-export: client name="test-client" version="1.0"']);
   });
@@ -153,12 +167,73 @@ describe('mcp server', () => {
     expect(existsSync(bundle)).toBe(true);
     expect(bundle.startsWith(outbox)).toBe(false);
     expect(textOf(exported)).toContain("Images can't be scrubbed");
+    expect(exported.structuredContent?.review_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/b\//);
 
     const delivered = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(delivered.isError).toBeFalsy();
     expect(delivered.structuredContent?.sessions).toBe(2);
     expect(readdirSync(outbox)).toEqual([bundle.split('/').pop()]);
     expect(existsSync(bundle)).toBe(false);
+  });
+
+  it('links a review page, reads the choices back, and delivers only the kept sessions', async () => {
+    const { client } = await connect();
+    const exported = await call(client, 'export_sessions', {
+      refs: ['kiro-v3:2a05a1d7', 'kiro-cli-v2:3089cdb1'],
+    });
+    const bundle = exported.structuredContent?.bundle as string;
+    const url = exported.structuredContent?.review_url as string;
+    expect(textOf(exported).split('\n')[0]).toBe(`Review page: ${url}`);
+    const page = await fetch(url);
+    expect(page.status).toBe(200);
+    const sessions = exported.structuredContent?.sessions as { ref: string; file: string }[];
+    const drop = sessions.find((s) => s.ref === 'kiro-v3:2a05a1d7') as { file: string };
+    const origin = new URL(url).origin;
+    const toggled = await fetch(`${url}toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: origin },
+      body: new URLSearchParams({ file: drop.file, include: '0' }),
+      redirect: 'manual',
+    });
+    expect(toggled.status).toBe(303);
+    await fetch(`${url}done`, { method: 'POST', headers: { Origin: origin }, redirect: 'manual' });
+
+    const r = await call(client, 'get_review', { bundle_path: bundle });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toMatchObject({ done: true, review_url: url });
+    expect((r.structuredContent?.excluded as { ref: string }[]).map((e) => e.ref)).toEqual([
+      'kiro-v3:2a05a1d7',
+    ]);
+    expect(textOf(r)).toContain('Dropped (1):\n- kiro-v3:2a05a1d7');
+
+    const delivered = await call(client, 'deliver_bundle', { bundle_path: bundle });
+    expect(delivered.structuredContent).toMatchObject({ sessions: 1, excluded: 1 });
+    expect(textOf(delivered)).toContain('leaving out 1 unchecked');
+    const name = bundle.split('/').pop() as string;
+    const manifest = JSON.parse(readFileSync(join(outbox, name, MANIFEST), 'utf8'));
+    expect(manifest.sessions.map((s: { store: string }) => s.store)).toEqual(['kiro-cli-v2']);
+    expect(existsSync(reviewPath(bundle))).toBe(false);
+    expect((await fetch(url)).status).toBe(410);
+  });
+
+  it('serves a bundle again from get_review, after a restart', async () => {
+    const bundle = previewBundle(tempDir(), ['One']);
+    const { client } = await connect();
+    const r = await call(client, 'get_review', { bundle_path: bundle });
+    expect(r.structuredContent?.included).toHaveLength(1);
+    expect((await fetch(r.structuredContent?.review_url as string)).status).toBe(200);
+    expect(textOf(await call(client, 'get_review', { bundle_path: '/nowhere' }))).toMatch(
+      /^export_failed:/,
+    );
+  });
+
+  it("doesn't ask to deliver a bundle with every session unchecked", async () => {
+    const bundle = previewBundle(tempDir(), ['One']);
+    setIncluded(bundle, readManifest(bundle).sessions[0]?.file as string, false);
+    const { client } = await connect({ elicit: 'accept' });
+    const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
+    expect(textOf(r)).toBe('export_failed: every session is unchecked; nothing to deliver');
+    expect(existsSync(bundle)).toBe(true);
   });
 
   it('moves nothing when the user declines in the confirmation', async () => {
@@ -211,7 +286,14 @@ describe.skipIf(!existsSync(join(ROOT, 'dist', 'bin.js')))('mcp over stdio (buil
     const client = new Client({ name: 'stdio-test', version: '1.0' });
     await client.connect(transport);
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(4);
+    expect(tools).toHaveLength(5);
+    // The review page starts on first use and must not keep the process alive after close.
+    const bundle = previewBundle(tempDir(), ['One']);
+    const reviewed = (await client.callTool({
+      name: 'get_review',
+      arguments: { bundle_path: bundle },
+    })) as CallToolResult & { structuredContent?: { review_url: string } };
+    expect((await fetch(reviewed.structuredContent?.review_url as string)).status).toBe(200);
     const r = (await client.callTool({ name: 'find_sessions', arguments: {} })) as CallToolResult;
     expect(r.isError).toBeFalsy();
     expect(

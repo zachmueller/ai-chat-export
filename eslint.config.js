@@ -5,7 +5,8 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 // The core must stay usable as a plain library: no MCP SDK, no front-end code, no argument
-// parsing, and no process control. Front ends (src/cli.ts, src/bin.ts, src/mcp/) sit on top.
+// parsing, no networking, and no process control. Front ends (src/cli.ts, src/bin.ts, src/mcp/,
+// src/review/) sit on top.
 const coreBoundary = {
   files: ['src/core/**/*.ts'],
   rules: {
@@ -23,6 +24,13 @@ const coreBoundary = {
             importNames: ['parseArgs'],
             message: 'Argument parsing belongs in the CLI, not the core.',
           },
+          ...['http', 'https', 'http2', 'net', 'dgram', 'tls'].flatMap((m) =>
+            [m, `node:${m}`].map((name) => ({
+              name,
+              message:
+                'The core makes no network connections. The review server is in src/review/.',
+            })),
+          ),
         ],
         patterns: [
           {
@@ -30,8 +38,9 @@ const coreBoundary = {
             message: 'The core must not depend on the MCP SDK. Put MCP code in src/mcp/.',
           },
           {
-            regex: '(^|/)(mcp)(/|$)|(^|/)(cli|bin)(\\.js)?$',
-            message: 'The core must not import front-end code (src/cli.ts, src/bin.ts, src/mcp/).',
+            regex: '(^|/)(mcp|review)(/|$)|(^|/)(cli|bin)(\\.js)?$',
+            message:
+              'The core must not import front-end code (src/cli.ts, src/bin.ts, src/mcp/, src/review/).',
           },
         ],
       },

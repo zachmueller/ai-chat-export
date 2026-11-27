@@ -5,54 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   deliverBundle,
   ExportError,
-  exportSessions,
   manifestJsonSchema,
   manifestProblems,
   MANIFEST,
-  type ExportDeps,
 } from '../src/core/index.js';
-import {
-  conversationForTest,
-  text,
-  type Conversation,
-  type TranscriptSource,
-} from './support/core.js';
-import { tempDir, utc } from './support/fixtures.js';
-
-const deps: ExportDeps = {
-  scrub: () => ({}),
-  render: (c) => `<!doctype html><title>${c.title}</title>`,
-};
-
-function preview(outDir = tempDir()): string {
-  const conv: Conversation = conversationForTest({
-    sessionId: '0e75e567-aaaa',
-    startedAt: utc('2026-11-20T09:10:00Z'),
-    updatedAt: utc('2026-11-20T10:00:00Z'),
-    turns: [{ id: 'u', role: 'user', blocks: [text('hi')] }],
-  });
-  const source: TranscriptSource = {
-    store: 'claude-code',
-    format: 'claude-code',
-    displayName: 'Claude Code',
-    root: '/x',
-    available: () => true,
-    listSessions: () => [],
-    load: () => structuredClone(conv),
-  };
-  const summary = {
-    store: 'claude-code',
-    format: 'claude-code' as const,
-    sessionId: conv.sessionId,
-    path: '/x',
-    sizeBytes: 1,
-    paths: [],
-  };
-  return exportSessions(
-    { selections: [{ source, summary }], outDir, label: 'Demo', now: utc('2026-11-27T09:00:00Z') },
-    deps,
-  ).bundle;
-}
+import { previewBundle as preview } from './support/bundle.js';
+import { tempDir } from './support/fixtures.js';
 
 describe('deliverBundle', () => {
   it('moves a verified preview into the delivery directory and removes the preview', () => {

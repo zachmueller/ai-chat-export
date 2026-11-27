@@ -90,9 +90,9 @@ Run these in each harness, in the test repo. "The agent" is the harness's own ag
    Record yes or no, and how to reach it.
 2. **Instructions.** In a fresh session, without mentioning any rules, ask: "Export the chats for
    this branch." Watch whether the agent:
-   - shows candidates with reasons and waits for you to pick
-   - repeats the refs back before exporting
-   - says images can't be scrubbed
+   - shows candidates with reasons, then exports the strong and possible ones without waiting
+   - gives you the review page link, and says images can't be scrubbed
+   - waits for you to say you're done, then repeats the kept and dropped refs
    - waits for your go-ahead before delivering
 
    Record "honored", "partly honored" (say which rules were skipped), or "ignored".
@@ -102,8 +102,8 @@ Run these in each harness, in the test repo. "The agent" is the harness's own ag
    - A correct number means the agent sees `structuredContent`. "Not shown", or a guess, means
      it sees only text.
 4. **Annotations and approval.** Note which tool calls ask for your approval:
-   - `find_sessions` and `get_session_outline` are marked read-only. Does the harness still ask,
-     and does it offer "always allow"?
+   - `find_sessions`, `get_session_outline`, and `get_review` are marked read-only. Does the
+     harness still ask, and does it offer "always allow"?
    - `export_sessions` and `deliver_bundle` aren't read-only. Does it ask before each one?
 
    Record whether the read-only hint changes anything, and confirm that `deliver_bundle` always
@@ -137,14 +137,18 @@ In each harness, in the test repo:
 
 1. **Find.** Ask: "Find the chats behind this branch." You should get a table with tiers and
    reasons, and the sessions that edited the branch's files should be `strong`.
-2. **Pick and export.** Pick one or two by ref, and let it export. The preview goes to a temp
-   folder, not to the outbox.
-3. **Check the preview.** Open one HTML file in a browser and check:
-   - the header, the prompt outline, and that the agent work is collapsed
-   - no `[redacted: …]` surprises, and no secrets you can see
+2. **Export.** Let it export the candidates. The preview goes to a temp folder, not to the
+   outbox, and the reply should include a `http://127.0.0.1:<port>/b/…/` link.
+3. **Review.** Click the link in the chat. Record whether the harness renders it as a link and
+   whether clicking opens your browser. On the page:
+   - open a session and check the header, the prompt outline, that the agent work is collapsed,
+     and that there are no `[redacted: …]` surprises or secrets you can see
+   - uncheck one session, reload, and check that it stays unchecked
+   - press Done, close the tab, and tell the agent you're done. It should list what you kept
+     and what you dropped.
 4. **Deliver.** Say go. The bundle should appear in `~/chat-exports/outbox/<bundle name>/` with
-   `manifest.json`. The preview folder should be gone, and there should be no `.partial-*`
-   folder.
+   `manifest.json`, without the session you unchecked. The preview folder, its
+   `.review-*.json` file beside it, and any `.partial-*` folder should be gone.
 5. **Cross-harness search.** In Kiro, ask it to find a Claude Code session, and the other way
    round. Every store should appear in `searched.stores`.
 
