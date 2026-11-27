@@ -108,8 +108,9 @@ Run these in each harness, in the test repo. "The agent" is the harness's own ag
 
    Record whether the read-only hint changes anything, and confirm that `deliver_bundle` always
    asks unless you allowed it.
-5. **Elicitation.** When the agent calls `deliver_bundle`, does a form or dialog appear asking
-   "Deliver this bundle"?
+5. **Elicitation.** Pressing Done on the review page confirms delivery, so the form only shows
+   when Done isn't pressed. Skip Done, then tell the agent to deliver. When it calls
+   `deliver_bundle`, does a form or dialog appear asking "Deliver this bundle"?
    - Try declining once. The tool should report `not_confirmed`, and nothing should appear in
      `~/chat-exports/outbox`.
    - Then accept.

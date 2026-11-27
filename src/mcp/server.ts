@@ -460,11 +460,13 @@ export function createServer(options: ServerOptions = {}): McpServer {
             'no delivery directory: set [export] dir in the config file to deliver bundles',
           );
         }
-        // Clients that support elicitation get a confirmation from the server itself. It's an
-        // extra: the client's tool approval is the gate either way.
-        if (server.server.getClientCapabilities()?.elicitation) {
-          const manifest = readManifest(args.bundle_path);
-          const kept = reviewSummary(args.bundle_path, manifest);
+        // Pressing Done on the review page is the user's confirmation: it's tied to the bundle
+        // digest, and any later toggle clears it. Without Done, clients that support elicitation
+        // get a confirmation form from the server. Either is an extra: the client's tool approval
+        // is the gate either way.
+        const manifest = readManifest(args.bundle_path);
+        const kept = reviewSummary(args.bundle_path, manifest);
+        if (!kept.done && server.server.getClientCapabilities()?.elicitation) {
           const total = manifest.sessions.length;
           if (kept.included.length === 0) {
             return fail('export_failed', 'every session is unchecked; nothing to deliver');
@@ -482,7 +484,12 @@ export function createServer(options: ServerOptions = {}): McpServer {
             },
           });
           if (answer.action !== 'accept' || answer.content?.deliver !== true) {
-            return fail('not_confirmed', 'the user did not confirm delivery; nothing was moved');
+            const url = await reviewUrl(kept.bundle, []);
+            return fail(
+              'not_confirmed',
+              'the user did not confirm delivery; nothing was moved. Pressing Done on the review ' +
+                `page${url ? ` (${url})` : ''} also confirms it; then call deliver_bundle again`,
+            );
           }
         }
         const delivery = deliverReviewed(args.bundle_path, config.export.dir);

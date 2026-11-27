@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fromDocument, type Config } from '../src/core/config.js';
 import { formatForClient } from '../src/mcp/clients.js';
-import { MANIFEST, readManifest, reviewPath, setIncluded } from '../src/core/index.js';
+import { MANIFEST, markDone, readManifest, reviewPath, setIncluded } from '../src/core/index.js';
 import { createServer, INSTRUCTIONS } from '../src/mcp/server.js';
 import { lazyReviewServer, type LazyReviewServer } from '../src/review/server.js';
 import { previewBundle } from './support/bundle.js';
@@ -46,8 +46,9 @@ beforeEach(() => {
 
 async function connect(
   options: { name?: string; elicit?: 'accept' | 'decline'; config?: Config; now?: Date } = {},
-): Promise<{ client: Client; logs: string[] }> {
+): Promise<{ client: Client; logs: string[]; asked: { count: number } }> {
   const logs: string[] = [];
+  const asked = { count: 0 };
   const server = createServer({
     config: options.config ?? config,
     now: () => options.now ?? utc('2026-11-27T09:00:00Z'),
@@ -61,15 +62,16 @@ async function connect(
   );
   if (options.elicit) {
     const answer = options.elicit;
-    client.setRequestHandler(ElicitRequestSchema, async () =>
-      answer === 'accept'
+    client.setRequestHandler(ElicitRequestSchema, async () => {
+      asked.count += 1;
+      return answer === 'accept'
         ? { action: 'accept', content: { deliver: true } }
-        : { action: 'decline' },
-    );
+        : { action: 'decline' };
+    });
   }
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
-  return { client, logs };
+  return { client, logs, asked };
 }
 
 const call = async (client: Client, name: string, args: Record<string, unknown>) =>
@@ -243,8 +245,32 @@ describe('mcp server', () => {
     const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(r.isError).toBe(true);
     expect(textOf(r)).toMatch(/^not_confirmed:/);
+    expect(textOf(r)).toMatch(/Pressing Done on the review page \(http:\/\/127\.0\.0\.1:\d+\/b\//);
     expect(existsSync(bundle)).toBe(true);
     expect(existsSync(outbox)).toBe(false);
+  });
+
+  it('takes Done on the review page as the confirmation, without asking again', async () => {
+    // A client that advertises elicitation but never gets an accept back to the server.
+    const { client, asked } = await connect({ elicit: 'decline' });
+    const bundle = (await call(client, 'export_sessions', { refs: ['kiro-cli-v2:3089cdb1'] }))
+      .structuredContent?.bundle as string;
+    markDone(bundle);
+    const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
+    expect(r.isError).toBeFalsy();
+    expect(asked.count).toBe(0);
+    expect(readdirSync(outbox)).toEqual([bundle.split('/').pop()]);
+  });
+
+  it('asks again when a toggle after Done cleared it', async () => {
+    const { client, asked } = await connect({ elicit: 'decline' });
+    const bundle = previewBundle(tempDir(), ['One', 'Two']);
+    markDone(bundle);
+    setIncluded(bundle, readManifest(bundle).sessions[0]?.file as string, false);
+    const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
+    expect(textOf(r)).toMatch(/^not_confirmed:/);
+    expect(asked.count).toBe(1);
+    expect(existsSync(bundle)).toBe(true);
   });
 
   it('delivers without a confirmation when the client has no elicitation (its tool approval is the gate)', async () => {

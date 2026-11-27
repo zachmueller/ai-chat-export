@@ -176,6 +176,8 @@ The Python engine is the reference. Each module was ported together with its tes
   - deletes the preview copy after the rename
 - [x] The server's `instructions` (the hard rules) and the `export-chats` prompt.
 - [x] Elicitation to confirm delivery where the client supports it. A decline moves nothing.
+- [x] Done on the review page confirms delivery, so elicitation asks only when Done isn't
+      pressed. A `not_confirmed` error points at the Done button.
 - [x] `schemas/manifest.v2.json`, generated from the zod schema in `src/core/manifest.ts`, and
       the `ai-chat-export/manifest-schema` export.
 - [x] CLI: `deliver` and `mcp`. `CHAT_EXPORT_LOG_CLIENT=1` logs the client name.

@@ -1373,8 +1373,12 @@ and repeats the result back before delivering.
 - Only `deliver_bundle` puts a bundle where a publisher can see it, and only its kept sessions.
   Clients ask before running it, and it checks that every delivered file is exactly what was
   previewed.
-- **Elicitation.** Where the client supports MCP elicitation, `deliver_bundle` also asks through
-  `elicitInput` (a form with one `deliver` boolean). A decline moves nothing. It's an extra,
+- **Done confirms delivery.** Pressing Done on the review page is the user's confirmation of
+  the selection. It's tied to the bundle digest, and any later toggle clears it, so it confirms
+  exactly what gets delivered. With Done pressed, `deliver_bundle` doesn't ask again.
+- **Elicitation.** Without Done, where the client supports MCP elicitation, `deliver_bundle`
+  asks through `elicitInput` (a form with one `deliver` boolean). Anything but an accept moves
+  nothing, and the `not_confirmed` error points at the review page's Done button. It's an extra,
   never the only gate: without elicitation, the client's tool approval is the gate. Its message
   says how many sessions are kept and how many were unchecked. Selection doesn't use
   elicitation; it happens on the review page.
@@ -1390,7 +1394,7 @@ and repeats the result back before delivering.
 | Server `instructions` honored | ? | ? | ? |
 | `structuredContent` shown, or text only | ? | ? | ? |
 | Tool annotations respected for auto-approve | ? | ? | ? |
-| Elicitation supported | ? | ? | ? |
+| Elicitation supported | advertised; the delivery form came back unconfirmed in the VS Code extension though the user had pressed Done | ? | ? |
 
 `src/mcp/clients.ts` maps client names to formats for `likely_current`. Only `claude-code` is in
 it so far.
@@ -1623,6 +1627,7 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | Per-project config at `~/.config/ai-chat-export/projects/<project key>/config.toml`, found through `--project`, with no fallback to the user-level file | It lives under the home folder, like Claude Code's per-project folders, and keeps one project's settings from leaking into another. |
 | 2026-11-27 | The user picks sessions on a local review page, and the agent exports a permissive preview (strong and possible candidates) | Sessions are hard to tell apart from a table in chat. Reading each one in full is the real check, and unchecking is cheap. Supersedes picking refs in chat before export. |
 | 2026-11-27 | Every session starts checked on the review page | The export is already the agent's shortlist, and the user's job is to drop what doesn't belong. |
+| 2026-11-27 | Done on the review page confirms delivery, and elicitation asks only when Done isn't pressed | Claude Code advertises elicitation, but in its VS Code extension the delivery form came back unconfirmed while the user had pressed Done, so delivery was refused. Done is the confirmation the user already gives, in a page the server controls, and it's cleared by any change. |
 | 2026-11-27 | A loopback HTTP server for the review page, in its own front end (`src/review/`), started on first use inside the MCP process | A browser is the natural viewer for the HTML, and only a server can take the user's choices back. It lives as long as the chat. The core stays free of networking, enforced by lint. Amends "stdio only": MCP stays stdio. |
 | 2026-11-27 | Review state in a dot-prefixed sidecar beside the bundle, not inside it | The bundle, its digest, and `verifyBundle` stay exactly as previewed until delivery, and publishers already ignore dot-prefixed entries. |
 | 2026-11-27 | Delivery verifies the whole preview, then writes only the kept files under a manifest with a fresh digest; with nothing unchecked it's untouched | Every delivered byte is still what was previewed, and the result is a plain format 2 bundle, so publishers need no change. |
