@@ -237,6 +237,9 @@ DESIGN.md under "Client support", and add client names to `src/mcp/clients.ts`.
 - [x] CLI: `review BUNDLE_DIR [--port N]`, and `deliver` applies the review.
 - [x] Lint: the core may not import `src/review/` or any networking module.
 - [x] Tests for the state, the page, pruned delivery, the server's guards, and the MCP flow.
+- [x] Browser tests (Playwright, `e2e/`) in Chromium, Firefox, and WebKit. They found that every
+      toggle was refused: `Referrer-Policy: no-referrer` makes browsers send `Origin: null` on
+      the page's own POSTs. The policy is now `same-origin`.
 - [ ] Manual: in each harness, the review link is clickable and opens the browser (folded into
       [manual-checks.md](manual-checks.md) step 5).
 

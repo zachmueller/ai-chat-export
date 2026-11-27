@@ -99,8 +99,26 @@ describe('review server', () => {
     expect((await send(`${url}toggle`, form('http://attacker.example', fields))).status).toBe(403);
     const noOrigin = { ...form(server.origin, fields), headers: { 'Content-Type': 'x' } };
     expect((await send(`${url}toggle`, noOrigin)).status).toBe(403);
+    // A page can force `Origin: null` (no-referrer, sandboxed frames), so null never passes,
+    // even alongside a claimed Sec-Fetch-Site.
+    const plainNull = form('null', fields);
+    const nullOrigin = {
+      ...plainNull,
+      headers: { ...plainNull.headers, 'Sec-Fetch-Site': 'same-origin' },
+    };
+    expect((await send(`${url}toggle`, nullOrigin)).status).toBe(403);
     expect(readReview(bundle).excluded).toEqual([]);
     expect((await send(url, { method: 'DELETE' })).status).toBe(405);
+  });
+
+  it("sends a referrer policy under which browsers keep the page's own Origin", async () => {
+    // Under no-referrer, browsers send `Origin: null` on the page's own form POSTs, so every
+    // toggle was refused (e2e/review-page.spec.ts runs the real thing).
+    const { url } = await serve();
+    const r = await send(url);
+    expect(r.headers['referrer-policy']).toBe('same-origin');
+    expect(r.body).toContain('<meta name="referrer" content="same-origin">');
+    expect(r.body).not.toContain('no-referrer"');
   });
 
   it('saves a same-origin toggle and Done, then redirects back to the page', async () => {

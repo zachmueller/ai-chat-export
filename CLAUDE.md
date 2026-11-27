@@ -60,6 +60,7 @@ npm run typecheck          # type-check src and test
 npm run lint               # ESLint (core boundary included) and Prettier --check
 npm run format             # Prettier --write
 npm test                   # Vitest
+npm run test:e2e           # Playwright: rebuilds dist/, then drives Chromium, Firefox, WebKit
 node dist/bin.js version   # run the built CLI
 node dist/bin.js mcp       # run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 or =/path logs the client name)
 node dist/bin.js review BUNDLE_DIR   # serve a bundle's review page on 127.0.0.1
@@ -70,6 +71,10 @@ node dist/bin.js review BUNDLE_DIR   # serve a bundle's review page on 127.0.0.1
   review server (`src/review/`) on first use and closes it with the connection. Never write to
   stdout from server code, because stdout carries the protocol. `test/mcp.test.ts` includes a
   stdio round trip against `dist/`, so run `npm run build` before `npm test` when you change it.
+- **Browser tests** (`e2e/`) cover what a browser really does: the review page, its guards
+  against other origins, escaping, and the find → export → review → deliver loop. Run them when
+  you change `src/review/`, `src/core/render/`, export, or delivery. Run
+  `npx playwright install chromium firefox webkit` once to get the browsers.
 - **Manual harness checks** are in `docs/manual-checks.md`. Their results go into DESIGN.md
   "Client support" and `src/mcp/clients.ts`.
 - **Schema and goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` also regenerates

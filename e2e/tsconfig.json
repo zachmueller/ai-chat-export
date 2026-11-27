@@ -1,0 +1,7 @@
+{
+  // The browser tests run callbacks inside the page (page.evaluate), so they need DOM types.
+  // src/ and test/ keep the Node-only lib, so the core can't reach for a DOM global by mistake.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["es2024", "dom"] },
+  "include": ["."]
+}

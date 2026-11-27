@@ -47,7 +47,9 @@ export interface ReviewServerOptions {
 
 const BASE_HEADERS: OutgoingHttpHeaders = {
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+  // same-origin, not no-referrer: under no-referrer, browsers send `Origin: null` on the page's
+  // own form POSTs, and the Origin check below refuses them. Other sites still get no Referer.
+  'Referrer-Policy': 'same-origin',
   'Cache-Control': 'no-store',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Resource-Policy': 'same-origin',

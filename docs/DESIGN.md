@@ -1247,7 +1247,12 @@ and the user picks on a local page where every session can be read in full.
   - The `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`, against DNS rebinding.
   - A POST must carry this origin in `Origin` (or `Sec-Fetch-Site: same-origin`), against
     cross-site form posts. Bodies are capped at 4 KB.
-  - Responses send `nosniff`, `no-referrer`, `no-store`, and no CORS headers, and refuse framing.
+  - `Origin: null` is always refused. A page can force it, with `no-referrer` or a sandboxed
+    frame.
+  - Responses send `nosniff`, `Referrer-Policy: same-origin`, `no-store`, and no CORS headers, and
+    refuse framing. The policy is `same-origin`, not `no-referrer`, because under `no-referrer`
+    browsers send `Origin: null` on the page's own form POSTs, so the Origin check would refuse
+    every toggle. Other sites still get no `Referer`.
   - There's no token in the URL. Anything running as the user can already read the bundle on
     disk. Other OS accounts on the same machine can reach `127.0.0.1` and so could view the page
     while it runs; that's accepted for a single-user workstation.
@@ -1488,6 +1493,26 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
     failure messages, which print the values they compare.
   - Among the counts are "user text starting with a tag" and unknown record and payload types.
     These are canaries for format drift.
+- **Browser tests** (`e2e/`, Playwright) run with `npm run test:e2e`. They run in Chromium,
+  Firefox, and WebKit, because the review server's guards depend on what each engine sends in
+  `Origin` and `Sec-Fetch-Site`. The global setup rebuilds `dist/`, and each test starts
+  `dist/bin.js mcp` on stdio the way a harness does. It runs against copies of the fixture
+  stores, under throwaway XDG directories. The tests cover:
+  - the review page: toggles, Done, the empty state, persistence, the index, and JavaScript off
+  - the whole loop: find, export, review in the browser, `get_review`, and `deliver_bundle`
+    (only the kept files, byte for byte), then the page answers 410
+  - the CLI: `export`, `review` across two processes, and `deliver`
+  - attacks from a page on another port:
+    - form posts, with and without `Origin: null`
+    - a no-cors `fetch`
+    - framing
+    - DNS rebinding (Chromium only, which can remap a hostname)
+  - a hand-written hostile session: markup in its title, prompt, reply, and tool call stays
+    inert text, and nothing loads
+  - the exported files opened from `file://`: no requests, readable without JavaScript, outline
+    links, and the dark color scheme
+
+  Browsers come from `npx playwright install chromium firefox webkit`.
 - **Checks against the Python engine** ran during the port (Phase 2):
   - Fixture parity: every Python fixture test has a TypeScript equivalent with the same
     expectations.
@@ -1602,3 +1627,5 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | Review state in a dot-prefixed sidecar beside the bundle, not inside it | The bundle, its digest, and `verifyBundle` stay exactly as previewed until delivery, and publishers already ignore dot-prefixed entries. |
 | 2026-11-27 | Delivery verifies the whole preview, then writes only the kept files under a manifest with a fresh digest; with nothing unchecked it's untouched | Every delivered byte is still what was previewed, and the result is a plain format 2 bundle, so publishers need no change. |
 | 2026-11-27 | The review server is guarded by the loopback bind, a Host check, and an Origin check, with no URL token | These stop other machines, DNS rebinding, and cross-site form posts. A token would only add protection from other OS accounts on the same machine, and a self-minted secret is homemade auth. The maintainer accepted that trade-off. |
+| 2026-11-27 | The review server sends `Referrer-Policy: same-origin`, not `no-referrer` | Under `no-referrer`, Chromium, Firefox, and WebKit all send `Origin: null` on same-origin form POSTs, so the Origin check refused every toggle. `same-origin` keeps the real Origin on the page's own requests and still sends no `Referer` to other sites. `Origin: null` is still refused, since an attacking page can force it. |
+| 2026-11-27 | Browser tests with Playwright, in all three engines, against the built binary | Node-built requests set `Origin` by hand, so the unit tests couldn't see what a browser really sends. That gap hid a bug that broke every toggle. |

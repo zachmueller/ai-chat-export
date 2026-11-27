@@ -5,6 +5,10 @@
 node_modules/
 dist/
 coverage/
+
+# Playwright output (traces hold fixture data only, but stay local)
+test-results/
+playwright-report/
 *.tsbuildinfo
 
 # Exports and real transcripts must never be committed

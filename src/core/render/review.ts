@@ -45,7 +45,7 @@ function page(title: string, body: string): string {
     '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
     `<meta http-equiv="Content-Security-Policy" content="${REVIEW_CSP}">\n` +
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-    '<meta name="referrer" content="no-referrer">\n' +
+    '<meta name="referrer" content="same-origin">\n' +
     `<title>${escape(title)}</title>\n<style>${STYLE}</style>\n</head>\n<body>\n<main>\n` +
     `${body}\n<footer>ai-chat-export ${escape(VERSION)} · served from this machine only</footer>\n` +
     '</main>\n</body>\n</html>\n'

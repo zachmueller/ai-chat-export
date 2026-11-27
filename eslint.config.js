@@ -59,7 +59,18 @@ const coreBoundary = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'coverage/', 'build/', '.build/', '.claude/'] },
+  {
+    ignores: [
+      'dist/',
+      'node_modules/',
+      'coverage/',
+      'test-results/',
+      'playwright-report/',
+      'build/',
+      '.build/',
+      '.claude/',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
