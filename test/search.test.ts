@@ -1,4 +1,4 @@
-// Search against a temp git repo and synthetic Claude Code sessions (DESIGN.md "Search").
+// Search against a temp git repo and synthetic Claude Code sessions (docs/search.md).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

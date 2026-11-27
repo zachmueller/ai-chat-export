@@ -1,4 +1,4 @@
-// The normalized, harness-agnostic model (DESIGN.md "Normalized model").
+// The normalized, harness-agnostic model (docs/internals.md "Normalized model").
 //
 // Every source produces a `Conversation`. Scrubbing, rendering and search only know this model.
 // Dates are `Date` objects (UTC instants). Fields are camelCase here; JSON that leaves the

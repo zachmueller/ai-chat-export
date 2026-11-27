@@ -1,4 +1,4 @@
-// Kiro v3: Kiro IDE and `kiro-cli` on the v3 engine (DESIGN.md "Kiro v3").
+// Kiro v3: Kiro IDE and `kiro-cli` on the v3 engine (docs/transcript-formats.md "Kiro v3").
 //
 // Layout: `~/.kiro/sessions/<workspace hash>/sess_<uuid>/{session.json, messages.jsonl,
 // sub-executions/<subSessionId>.jsonl}`, plus `<workspace hash>/.index/index.json`. The folder
@@ -452,7 +452,7 @@ class LogParser {
     }
     use.result = result;
     // A denied or failed edit didn't change the file, so it isn't evidence of a write
-    // (DESIGN.md "Normalized model"). The Python engine only applied this to Kiro CLI v2.
+    // (docs/internals.md "Normalized model"). The Python engine only applied this to Kiro CLI v2.
     if (failed) {
       use.filesWritten = [];
       return;

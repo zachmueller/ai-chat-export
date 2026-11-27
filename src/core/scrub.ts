@@ -1,4 +1,4 @@
-// Credential redaction over the normalized model, before rendering (DESIGN.md "Scrubbing").
+// Credential redaction over the normalized model, before rendering (docs/privacy.md "Scrubbing").
 //
 // Every text field is walked: user and assistant text, thinking, tool inputs (every JSON string
 // value, keys included), tool results, completions, subagents, slash commands, notices, context

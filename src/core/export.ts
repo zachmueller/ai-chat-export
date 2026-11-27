@@ -1,6 +1,6 @@
-// Bundles: session HTML files plus `manifest.json` (DESIGN.md "Export, delivery, and the bundle
-// contract"). `exportSessions` writes a preview bundle; delivery (Phase 5) moves a checked
-// preview into the configured pickup directory. Nothing here uploads.
+// Bundles: session HTML files plus `manifest.json` (docs/bundles.md). `exportSessions` writes a
+// preview bundle; delivery moves a checked preview into the configured pickup directory. Nothing
+// here uploads.
 
 import { createHash, randomBytes } from 'node:crypto';
 import {
@@ -429,7 +429,7 @@ export interface DeliverOptions {
 
 /**
  * Moves a checked preview bundle into the delivery directory, where a publisher picks it up
- * (DESIGN.md "Preview, then deliver"). The bundle must pass the manifest schema and
+ * (docs/bundles.md "Delivery"). The bundle must pass the manifest schema and
  * `verifyBundle`. It's copied into a `.partial-` sibling, checked again, renamed into place, and
  * only then is the preview removed. It never overwrites a bundle.
  *

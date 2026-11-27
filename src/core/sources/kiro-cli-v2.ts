@@ -1,4 +1,4 @@
-// Kiro CLI v2 engine sessions (DESIGN.md "Kiro CLI v2").
+// Kiro CLI v2 engine sessions (docs/transcript-formats.md "Kiro CLI v2").
 //
 // Layout: `~/.kiro/sessions/cli/<uuid>.json` (metadata) beside `<uuid>.jsonl` (event log, one
 // `{version, kind, data}` per line). The format is private: unknown kinds and items are ignored

@@ -1,4 +1,4 @@
-// Change signals and tiers (DESIGN.md "Change signals" and "Tiers"). Each signal is reported as
+// Change signals and tiers (docs/search.md "Reasons" and "Tiers"). Each signal is reported as
 // evidence (`reasons`), not just a score.
 import { applyPathMap } from '../config.js';
 import { filesWritten, iterBlocks, iterToolUses, resultText, type Conversation } from '../model.js';

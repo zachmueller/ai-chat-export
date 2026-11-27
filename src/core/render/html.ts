@@ -1,4 +1,5 @@
-// Conversation to one self-contained HTML document, laid out user-first (DESIGN.md "HTML output").
+// Conversation to one self-contained HTML document, laid out user-first (docs/usage.md "What an
+// export looks like").
 //
 // Safety rules: one file, inline CSS, images as `data:` URIs, no JavaScript (collapsing is
 // `<details>`), a CSP `<meta>`, and every piece of transcript text escaped.

@@ -1,6 +1,6 @@
-// The embedded stylesheet: the look ported from Notor's HTML exporter (DESIGN.md "Look"), plus
-// the user-first additions. Light and dark follow `prefers-color-scheme`. No `url(` or `@import`:
-// check.ts rejects any CSS that loads something.
+// The embedded stylesheet: the look ported from Notor's HTML exporter (docs/internals.md
+// "Rendering"), plus the user-first additions. Light and dark follow `prefers-color-scheme`. No
+// `url(` or `@import`: check.ts rejects any CSS that loads something.
 
 export const CSS = String.raw`
 :root {

@@ -1,5 +1,5 @@
-// `get_session_outline` (DESIGN.md "Outline"): enough to tell sessions apart without opening the
-// HTML. Scrubbed like search results; no transcript content beyond the user's prompts.
+// `get_session_outline` (docs/search.md "Outline"): enough to tell sessions apart without opening
+// the HTML. Scrubbed like search results; no transcript content beyond the user's prompts.
 import { applyPathMap, type Config } from '../config.js';
 import {
   collapseWhitespace,

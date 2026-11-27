@@ -1,4 +1,4 @@
-// The loopback review server (DESIGN.md "Review in the browser"): what it serves, and the guards
+// The loopback review server (docs/privacy.md "The review page"): what it serves, and the guards
 // that keep other sites and other paths out.
 import { rmSync } from 'node:fs';
 import { request } from 'node:http';

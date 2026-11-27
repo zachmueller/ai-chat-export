@@ -1,5 +1,5 @@
-// Kiro CLI v2 source against the scrubbed scratch-repo sessions (DESIGN.md "Fixtures from real
-// sessions").
+// Kiro CLI v2 source against the scrubbed scratch-repo sessions (docs/transcript-formats.md
+// "Fixtures from real sessions").
 
 import { copyFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

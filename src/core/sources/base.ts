@@ -1,4 +1,4 @@
-// The TranscriptSource interface and helpers shared by sources (DESIGN.md "Transcript formats").
+// The TranscriptSource interface and helpers shared by sources (docs/transcript-formats.md).
 //
 // Every harness format is private and undocumented. Sources ignore unknown records and fields,
 // skip malformed lines, and degrade instead of failing.
@@ -151,7 +151,7 @@ function isSpace(byte: number | undefined): boolean {
 }
 
 /**
- * A whole file in memory, with line helpers for the cheap index (DESIGN.md "Cheap session
+ * A whole file in memory, with line helpers for the cheap index (docs/internals.md "Session
  * indexing"). Node has no `mmap`; the title-token search reads the whole file anyway, so one
  * read is the cheapest option. `indexOf` on the buffer stands in for `memmem`.
  */

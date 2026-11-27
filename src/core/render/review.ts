@@ -1,4 +1,4 @@
-// The review page for a preview bundle (DESIGN.md "Review in the browser"). Plain HTML with no
+// The review page for a preview bundle (docs/usage.md "The review page"). Plain HTML with no
 // JavaScript: each keep/drop toggle and the Done button is a one-field form that POSTs back to
 // the review server. Every value from the manifest is escaped, since titles come from
 // transcripts.

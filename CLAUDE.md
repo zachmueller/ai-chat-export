@@ -7,14 +7,17 @@ the tag `macos-app-v0.1.0`.
 
 Read these before making changes:
 
-- [docs/DESIGN.md](docs/DESIGN.md) is the source of truth. It covers:
-  - architecture and the normalized model
-  - transcript format notes and parsing rules
-  - stores, search, scrubbing, and HTML rules
-  - export, delivery, and the bundle contract
-  - the MCP server
-  - the decision log
-- [docs/ROADMAP.md](docs/ROADMAP.md) is the phased plan. Check items off as they land.
+- [docs/internals.md](docs/internals.md): architecture, the normalized model, indexing,
+  rendering, testing, packaging, and the design decisions.
+- [docs/transcript-formats.md](docs/transcript-formats.md): the on-disk formats and the parsing
+  rules.
+- The user docs are the source of truth for behavior. Keep them in sync with the code:
+  - [setup.md](docs/setup.md) and [usage.md](docs/usage.md)
+  - [search.md](docs/search.md) and [configuration.md](docs/configuration.md)
+  - [privacy.md](docs/privacy.md): scrubbing, HTML safety, and the review page's guards
+  - [cli.md](docs/cli.md) and [mcp.md](docs/mcp.md)
+  - [bundles.md](docs/bundles.md): the bundle contract
+- The README stays short: an overview, a quick start, and links into `docs/`.
 
 ## Rules
 
@@ -28,7 +31,7 @@ Read these before making changes:
     weaken either one.
 - **Tolerate format drift.** Every transcript format is private and changes between versions.
   - Ignore unknown record types and fields, and skip malformed lines.
-  - When you find a new shape, update DESIGN.md "Transcript formats" and add a fixture.
+  - When you find a new shape, update docs/transcript-formats.md and add a fixture.
 - **Privacy.**
   - The package makes no outbound network calls. MCP is stdio only. The one listener is the
     review page (`src/review/`), bound to `127.0.0.1` with Host and Origin checks. Never widen
@@ -46,7 +49,8 @@ Read these before making changes:
   output unescaped.
 - **Publishing is out of scope.** Export writes a preview. `deliver_bundle` moves it into the
   configured pickup directory. Nothing in this package uploads.
-- Keep DESIGN.md's decision log up to date when a design choice changes.
+- When a design choice changes, update the "Design decisions" tables in docs/internals.md: add
+  the new row and remove the one it replaces.
 
 ## Commands
 
@@ -75,8 +79,8 @@ node dist/bin.js review BUNDLE_DIR   # serve a bundle's review page on 127.0.0.1
   against other origins, escaping, and the find → export → review → deliver loop. Run them when
   you change `src/review/`, `src/core/render/`, export, or delivery. Run
   `npx playwright install chromium firefox webkit` once to get the browsers.
-- **Manual harness checks** are in `docs/manual-checks.md`. Their results go into DESIGN.md
-  "Client support" and `src/mcp/clients.ts`.
+- **Harness behavior** found by testing in a real harness goes into docs/mcp.md "Harness notes".
+  Client names go into `src/mcp/clients.ts`.
 - **Schema and goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` also regenerates
   `schemas/manifest.v2.json` from `src/core/manifest.ts`.
 
@@ -93,8 +97,8 @@ node dist/bin.js review BUNDLE_DIR   # serve a bundle's review page on 127.0.0.1
 ## Reference
 
 - **Python reference engine.** The core was ported from the author's Python engine, which lives
-  in a private workspace outside this repo. Search (Phase 4) still ports from it. The user gives
-  its path when it's needed. Its behavior, not its bytes, is the target.
+  in a private workspace outside this repo. The port is complete, so this repo's fixtures and
+  real-data run are now the reference. The user gives its path if it's needed.
 - **Visual reference.** Notor's exporter, `/Volumes/workplace/notor/src/export/html-exporter.ts`,
   is the visual reference for the HTML. It's TypeScript, but port it rather than import it.
 - **Real transcripts.** These are in `~/.claude/projects/` and `~/.kiro/sessions/` for manual

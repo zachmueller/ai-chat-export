@@ -1,7 +1,7 @@
 // Claude Code transcripts under `~/.claude/projects`.
 //
-// Implements DESIGN.md "Claude Code" (format notes and parsing rules 1–9) and "Cheap session
-// indexing". Rule numbers in comments refer to that document.
+// Implements docs/transcript-formats.md "Claude Code" (format notes and parsing rules 1–9) and
+// docs/internals.md "Session indexing". Rule numbers in comments refer to the first.
 
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
@@ -849,8 +849,8 @@ export interface CacheEntry {
 
 /**
  * Summaries keyed by store, then path, and valid for one (mtime, size), in
- * `$XDG_CACHE_HOME/ai-chat-export/session-index.json` (DESIGN.md "Cache"). Several stores share
- * the file, so each store prunes and saves only its own entries.
+ * `$XDG_CACHE_HOME/ai-chat-export/session-index.json` (docs/internals.md "Cache"). Several stores
+ * share the file, so each store prunes and saves only its own entries.
  */
 export class SessionIndexCache {
   static readonly FORMAT_VERSION = 1;

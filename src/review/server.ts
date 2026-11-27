@@ -1,4 +1,4 @@
-// The review web page (DESIGN.md "Review in the browser"): a loopback-only HTTP server that
+// The review web page (docs/privacy.md "The review page"): a loopback-only HTTP server that
 // shows a preview bundle, serves its session files, and saves the user's keep/drop choices.
 // Thin, like src/mcp/: routing and HTTP here, every action a core call.
 //

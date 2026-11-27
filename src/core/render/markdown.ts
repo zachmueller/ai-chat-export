@@ -1,4 +1,4 @@
-// Markdown to HTML with escaping enforced (DESIGN.md "Markdown").
+// Markdown to HTML with escaping enforced (docs/internals.md "Rendering").
 //
 // markdown-it, commonmark plus tables and strikethrough, with raw HTML off (it renders as visible
 // escaped text), no linkify, links limited to http/https/mailto, images never loaded, and

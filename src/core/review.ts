@@ -1,4 +1,4 @@
-// Review state for a preview bundle (DESIGN.md "Review in the browser"): which sessions the user
+// Review state for a preview bundle (docs/bundles.md "Review state"): which sessions the user
 // kept. It lives in a dot-prefixed sidecar file beside the bundle, never inside it, so the bundle
 // contract and its digest are untouched until delivery prunes the excluded sessions.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';

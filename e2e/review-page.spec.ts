@@ -1,4 +1,4 @@
-// The review page as a user drives it in a real browser (DESIGN.md "Review in the browser"):
+// The review page as a user drives it in a real browser (docs/usage.md "The review page"):
 // toggles, Done, the empty state, persistence, and the session links.
 import { expect, KIRO, KIRO_CLI, recordRequests, row, test, toggle } from './support.js';
 

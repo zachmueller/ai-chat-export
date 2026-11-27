@@ -1,5 +1,6 @@
-// Content Claude Code injects into `user` messages and tool results (DESIGN.md "Harness-injected
-// user messages"). This is the one place that lists those tags, so extend it here.
+// Content Claude Code injects into `user` messages and tool results (docs/transcript-formats.md
+// "Harness-injected user messages"). This is the one place that lists those tags, so extend it
+// here.
 
 import type { Context } from '../model.js';
 import { context } from '../model.js';

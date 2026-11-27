@@ -1,6 +1,6 @@
-// Kiro v3 source (DESIGN.md "Kiro v3"). The fixtures in fixtures/kiro-v3/ are scrubbed
-// scratch-repo sessions: sess_2a05a1d7 is a Kiro CLI v3 session, sess_08069dec an interactive
-// Kiro IDE session.
+// Kiro v3 source (docs/transcript-formats.md "Kiro v3"). The fixtures in fixtures/kiro-v3/ are
+// scrubbed scratch-repo sessions: sess_2a05a1d7 is a Kiro CLI v3 session, sess_08069dec an
+// interactive Kiro IDE session.
 
 import { mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

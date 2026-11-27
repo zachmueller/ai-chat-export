@@ -1,4 +1,4 @@
-// Text matching for search (DESIGN.md "Text matching"): every term must appear (AND), quoted
+// Text matching for search (docs/search.md "Text"): every term must appear (AND), quoted
 // phrases match as a unit, and matching ignores case and accents. There's no regex and no
 // relevance scoring; the calling agent is the semantic layer.
 import {

@@ -1,6 +1,6 @@
 // Git context for search: the repo, its worktrees and branch, and for a change, the base, the
-// commits and the changed files (DESIGN.md "Change signals"). Git runs through `execFileSync`
-// with argument arrays, never a shell.
+// commits and the changed files (docs/search.md "Searching by change"). Git runs through
+// `execFileSync` with argument arrays, never a shell.
 import { execFileSync } from 'node:child_process';
 import type { ChangeInfo } from '../export.js';
 

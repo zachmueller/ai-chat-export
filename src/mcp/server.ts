@@ -1,4 +1,4 @@
-// The MCP front end (DESIGN.md "MCP server"): five tools, the hard rules as server
+// The MCP front end (docs/mcp.md): five tools, the hard rules as server
 // instructions, and the `export-chats` workflow prompt. Thin: every operation is a core call.
 // The review page it links to is served by src/review/, started on the first export.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

@@ -1,8 +1,8 @@
 // Which store format a calling harness writes, from the `clientInfo.name` it sends in the MCP
-// initialize handshake. It feeds `likely_current` (DESIGN.md "This session").
+// initialize handshake. It feeds `likely_current` (docs/search.md "This session").
 //
-// Only Claude Code's name is known so far. Filling in the Kiro names is a manual Phase 5 step:
-// run the server with CHAT_EXPORT_LOG_CLIENT=1 and read what each harness reports on stderr.
+// Only Claude Code's name is known so far. To add a harness, run the server with
+// CHAT_EXPORT_LOG_CLIENT=1 and read the name it reports on stderr.
 import type { Format } from '../core/index.js';
 
 export const CLIENT_FORMATS: Readonly<Record<string, Format>> = {

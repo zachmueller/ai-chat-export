@@ -1,4 +1,4 @@
-// The whole loop a harness runs (DESIGN.md "MCP server", "Preview, then deliver"): find, export,
+// The whole loop a harness runs (docs/mcp.md, docs/bundles.md "Delivery"): find, export,
 // the user's review in the browser, get_review, deliver_bundle. The same through the CLI. And
 // the exported files themselves, opened straight from disk.
 import { createHash } from 'node:crypto';

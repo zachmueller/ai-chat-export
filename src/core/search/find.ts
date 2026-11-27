@@ -1,4 +1,4 @@
-// `find_sessions` (DESIGN.md "Search"): one operation with optional filters that combine. The
+// `find_sessions` (docs/search.md): one operation with optional filters that combine. The
 // agent ranks with reasons and the human decides; nothing here selects a session.
 import { applyPathMap, storeStatus, sourceFor, type Config, type StoreSpec } from '../config.js';
 import {

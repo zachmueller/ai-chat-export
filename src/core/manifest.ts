@@ -1,5 +1,5 @@
-// The bundle contract (DESIGN.md "The bundle"): the manifest's shape as a zod schema. Delivery
-// validates against it, and `schemas/manifest.v2.json`, the JSON Schema published for
+// The bundle contract (docs/bundles.md "The manifest"): the manifest's shape as a zod schema.
+// Delivery validates against it, and `schemas/manifest.v2.json`, the JSON Schema published for
 // publishers in any language, is generated from it (test/manifest-schema.test.ts checks the
 // committed file matches).
 import { z } from 'zod';

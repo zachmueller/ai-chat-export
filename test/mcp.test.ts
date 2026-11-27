@@ -1,5 +1,5 @@
 // The MCP server over the SDK's in-memory transport pair, and over real stdio with the built
-// binary (DESIGN.md "MCP server").
+// binary (docs/mcp.md).
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';

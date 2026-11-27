@@ -1,5 +1,5 @@
 // Review state beside a preview bundle, the review page, and delivery with the review applied
-// (DESIGN.md "Review in the browser").
+// (docs/bundles.md "Review state").
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';

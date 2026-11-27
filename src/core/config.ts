@@ -1,4 +1,4 @@
-// Stores and settings (DESIGN.md "Stores and configuration").
+// Stores and settings (docs/configuration.md).
 //
 // The config file is optional and sits on top of auto-discovery: with no file, every default
 // store that exists is searched. Problems in the file become warnings and the rest still
