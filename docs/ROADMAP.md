@@ -188,8 +188,16 @@ The Python engine is the reference. Each module was ported together with its tes
   - errors
   - plus a stdio round trip against the built binary
 - [x] README: setup snippets for Claude Code, Kiro IDE, Kiro CLI, and any other harness.
-- [ ] Release `v0.2.0`, after the manual checks: tag it, and test the GitHub install
-      (`npm install -g github:zachmueller/ai-chat-export#v0.2.0`).
+- [x] Install paths tested:
+  - the `npm pack` tarball installs globally and serves MCP
+  - `npm install -g .` from a clone works
+  - `npm install -g github:…` fails (`tsc` missing in npm's global git prepare), so releases
+    attach the tarball instead
+- [ ] Release `v0.2.0`, after the manual checks:
+  - tag it
+  - `npm pack`
+  - `gh release create v0.2.0 ai-chat-export-0.2.0.tgz`
+  - test `npm install -g <release asset URL>`
 
 **Manual investigation (maintainer).** These need a person at the real harnesses.
 [manual-checks.md](manual-checks.md) walks through them step by step. Record the results in DESIGN.md under "Client

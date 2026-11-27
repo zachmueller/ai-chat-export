@@ -176,8 +176,9 @@ Send me the following. I'll make the changes:
   DESIGN.md's "Client support" table and corrects the README if needed.
 - **End-to-end notes** from step 5.
 
-After those changes land, the remaining Phase 5 item is the `v0.2.0` release: tag it, push, and
-test `npm install -g github:zachmueller/ai-chat-export#v0.2.0`. I'll ask before tagging.
+After those changes land, the remaining Phase 5 item is the `v0.2.0` release: tag it, attach
+the `npm pack` tarball to a GitHub release, and test installing from the asset URL. I'll ask
+before tagging.
 
 **Cleaning up afterwards:** remove `CHAT_EXPORT_LOG_CLIENT` from the harness configs, then delete
 the log file and the test bundles in `~/chat-exports/outbox`.

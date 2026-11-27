@@ -1346,13 +1346,19 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
   - `engines` says `>=24`, and `.node-version` pins 24 for nvm, fnm, and mise.
   - The toolchain is TypeScript (`tsc` to `dist/`), Vitest, ESLint (with the core boundary), and
     Prettier.
-- **Distribution is GitHub only.** The recommended install is global, pinned to a release tag:
-  `npm install -g github:zachmueller/ai-chat-export#vX.Y.Z`. Each harness then launches
-  `ai-chat-export mcp`.
-  - `npx -y github:zachmueller/ai-chat-export#vX.Y.Z mcp` also works, but it fetches and builds
-    on every cold start.
-  - `dist/` isn't committed. A git install runs `prepare`, which runs `tsc` (npm installs dev
-    dependencies for this).
+- **Distribution is GitHub only.** Each release attaches the `npm pack` tarball as a GitHub
+  release asset. The recommended install is global, from that URL:
+  `npm install -g https://github.com/zachmueller/ai-chat-export/releases/download/vX.Y.Z/ai-chat-export-X.Y.Z.tgz`.
+  Each harness then launches `ai-chat-export mcp`.
+  - **The tarball already contains `dist/`**, so installing it runs no build and needs no dev
+    dependencies.
+  - **`npm install -g github:…` doesn't work.** With `-g`, npm prepares a git dependency
+    without its dev dependencies, so `prepare` fails with `tsc: command not found`. Found while
+    testing Phase 5.
+  - **From a clone:** `npm install`, then `npm install -g .`, which links the checkout. This is
+    how the manual checks run.
+  - **`dist/` isn't committed.** `prepare` builds it for clones and for non-global git
+    installs.
   - A build is needed even on Node 24, because Node's type stripping refuses files under
     `node_modules`.
 - **Versioning.** `VERSION` in `src/core/version.ts` is the one place it's set, and a test checks
@@ -1460,7 +1466,7 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-26 | (Python port) Kiro CLI v2: a non-zero shell exit is an error, even though the record says `success` | It matches Kiro v3 and Claude Code, where a failing command shows as an error. |
 | 2026-11-27 | Pivot: replace the SwiftUI app with an MCP server, tag the app as `macos-app-v0.1.0` with a GitHub release, and don't keep both | Teams work across several harnesses, and MCP is the front end they all share. Two engines would mean fixing every format change twice. Supersedes the SwiftUI, SwiftPM, app UI, and options-sheet decisions above. |
 | 2026-11-27 | TypeScript, ported from the Python engine, which is the reference until parity holds | The official MCP SDK is TypeScript, Node is common where MCP servers run, and Notor's exporter is TypeScript. Checking against the Python engine keeps the real-data hardening. |
-| 2026-11-27 | One npm package `ai-chat-export` with subpath exports, distributed from GitHub only, installed from release tags, built on install by `prepare` | Simple to install in every harness, with no registry account. A build is needed because Node won't strip types under `node_modules`. |
+| 2026-11-27 | One npm package `ai-chat-export` with subpath exports, distributed from GitHub only, installed from release tags, built on install by `prepare` | Simple to install in every harness, with no registry account. A build is needed because Node won't strip types under `node_modules`. Superseded for global installs by the release tarball (below). |
 | 2026-11-27 | Node 24+, npm, `tsc`, Vitest, ESLint with a core-boundary rule, Prettier, no CI | Current LTS and plain tools. The lint rule replaces "no SwiftUI in core". |
 | 2026-11-27 | `markdown-it` for markdown, and goldens regenerated rather than matched byte for byte with Python | It's the mature, safe-by-default choice. Parity is checked on behavior. Supersedes `swift-markdown`. |
 | 2026-11-27 | User-first view only | One renderer and one set of goldens. A full chronological view can come back if anyone asks. |
@@ -1501,3 +1507,4 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | `bin.ts` checks the Node version before loading anything | Harnesses launch servers with their own `PATH`, and an older `node` would otherwise fail obscurely. |
 | 2026-11-27 | The stdio server also stops when stdin ends | The SDK transport doesn't, which left an unsettled top-level await and a non-zero exit. |
 | 2026-11-27 | Tool errors carry a code prefix (`invalid_request:`, `session_not_found:`, ...) | The agent can tell a bad request from a missing session or a failed delivery without parsing prose. |
+| 2026-11-27 | Releases attach the `npm pack` tarball, and the documented global install uses its URL | `npm install -g github:…` fails: npm prepares global git dependencies without dev dependencies, so `tsc` is missing. The tarball carries `dist/`, so it installs without a build and stays GitHub-only. |

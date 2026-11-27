@@ -27,15 +27,25 @@ What it does:
 
 ## Install
 
-The package is distributed from GitHub only, and needs Node 24 or later. Install it globally,
-pinned to a release tag:
+The package is distributed from GitHub only, and needs Node 24 or later. Each release has a
+prebuilt package attached. Install it globally:
 
 ```bash
-npm install -g github:zachmueller/ai-chat-export#v0.2.0
+npm install -g https://github.com/zachmueller/ai-chat-export/releases/download/v0.2.0/ai-chat-export-0.2.0.tgz
 ai-chat-export version
 ```
 
-Until `v0.2.0` is tagged, use `#main` instead of `#v0.2.0`.
+Until `v0.2.0` is released, install from a clone:
+
+```bash
+git clone https://github.com/zachmueller/ai-chat-export.git
+cd ai-chat-export
+npm install          # builds dist/
+npm install -g .     # links the ai-chat-export command to this checkout
+```
+
+`npm install -g github:zachmueller/ai-chat-export` doesn't work. npm can't build a global git
+install, so use the release package or a clone.
 
 ## Set up your harness
 
