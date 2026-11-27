@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { exportWithConfig } from './core/actions.js';
@@ -10,6 +11,7 @@ import {
 } from './core/config.js';
 import {
   DateError,
+  deliverBundle,
   ExportError,
   findSessions,
   GitError,
@@ -24,6 +26,7 @@ import {
   type RenderOptions,
   type TranscriptSource,
 } from './core/index.js';
+import { serveStdio } from './mcp/stdio.js';
 
 /** Where the CLI writes. Tests pass their own; `bin.ts` passes the process streams. */
 export interface CliIO {
@@ -34,12 +37,6 @@ export interface CliIO {
 const defaultIO: CliIO = {
   out: (text) => process.stdout.write(text),
   err: (text) => process.stderr.write(text),
-};
-
-/** Commands from docs/ROADMAP.md that aren't built yet, with the phase that builds them. */
-const PLANNED: Record<string, number> = {
-  deliver: 5,
-  mcp: 5,
 };
 
 const USAGE = `Usage: ai-chat-export <command> [options]
@@ -64,6 +61,10 @@ Commands:
       --meta KEY=VALUE     copied into the manifest's extensions (repeatable)
       --no-thinking --no-subagents --no-truncate
       --change --repo PATH [--base REF]   record the change and each session's signals
+  deliver BUNDLE_DIR     verify a checked preview and move it into [export] dir
+  mcp                    run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 logs the client
+                         name and version to stderr; CHAT_EXPORT_LOG_CLIENT=/path appends them to
+                         that file)
   stores                 the resolved stores, where each came from, and config warnings
   smoke                  parse and render every local session; counts only
   version                print the version as JSON
@@ -73,7 +74,6 @@ Every command except version and help takes --config PATH (default: $CHAT_EXPORT
 ~/.config/ai-chat-export/config.toml; the file is optional).
 
 A REF is <store>:<id prefix>, e.g. claude-code:0e75e567, or a bare id prefix.
-Planned (see docs/ROADMAP.md): ${Object.keys(PLANNED).join(', ')}
 
 Every command prints JSON to stdout. Errors are JSON too, with a non-zero exit code
 (1 for a failure, 2 for a usage error).
@@ -111,6 +111,40 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
         return exportCommand(rest, io);
       case 'find':
         return findCommand(rest, io);
+      case 'deliver': {
+        const { values, positionals } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          strict: true,
+          options: { config: { type: 'string' } },
+        });
+        if (positionals.length !== 1) throw new UsageError('deliver takes exactly one BUNDLE_DIR');
+        const config = loadFrom(values);
+        json(io, deliverBundle(resolve(positionals[0] as string), config.export.dir));
+        return 0;
+      }
+      case 'mcp': {
+        const { values, positionals } = parseArgs({
+          args: rest,
+          allowPositionals: true,
+          strict: true,
+          options: { config: { type: 'string' } },
+        });
+        if (positionals.length > 0) throw new UsageError('mcp takes no arguments besides --config');
+        // CHAT_EXPORT_LOG_CLIENT=1 logs the client's name to stderr; a path appends it to that
+        // file instead, since where a harness puts a server's stderr varies.
+        const target = process.env.CHAT_EXPORT_LOG_CLIENT;
+        const toFile = target !== undefined && target !== '1' && target !== '';
+        await serveStdio({
+          ...(values.config !== undefined ? { configPath: values.config } : {}),
+          logClient: target === '1' || toFile,
+          log: (line) => {
+            if (toFile) appendFileSync(resolve(target), `${new Date().toISOString()} ${line}\n`);
+            else process.stderr.write(`${line}\n`);
+          },
+        });
+        return 0;
+      }
       case 'outline':
         return outlineCommand(rest, io);
       case 'stores': {
@@ -146,11 +180,6 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
       return 1;
     }
     throw e;
-  }
-  const phase = PLANNED[command];
-  if (phase !== undefined) {
-    error(io, 'not_implemented', `'${command}' arrives in Phase ${phase} (see docs/ROADMAP.md).`);
-    return 1;
   }
   error(io, 'unknown_command', `Unknown command '${command}'. Run 'ai-chat-export help'.`);
   return 2;

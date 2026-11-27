@@ -162,37 +162,43 @@ The Python engine is the reference. Each module was ported together with its tes
 
 ## Phase 5: MCP server
 
-- [ ] `src/mcp/`:
+- [x] `src/mcp/`:
   - `McpServer` over `StdioServerTransport`, logging to stderr only
   - `find_sessions`, `get_session_outline`, `export_sessions`, and `deliver_bundle`, with zod
     input and output schemas and annotations
   - `structuredContent` plus a text table
-- [ ] `deliver_bundle`:
+  - tool errors with code prefixes
+- [x] `deliver_bundle` (`deliverBundle` in the core):
   - schema and digest checks
   - fails clearly without `[export] dir`
-  - copy into `.partial-`, then rename
+  - copy into `.partial-`, verify the copy, then rename
   - never overwrites
   - deletes the preview copy after the rename
-- [ ] The server's `instructions` (the hard rules) and the `export-chats` prompt.
-- [ ] Elicitation for confirmation where the client supports it.
-- [ ] `schemas/manifest.v2.json` and the `ai-chat-export/manifest-schema` export.
-- [ ] CLI: `deliver` and `mcp`.
-- [ ] MCP tests over the SDK's in-memory transport pair:
-  - list the tools
-  - call each one against fixtures
-  - check `structuredContent` against the output schemas
-- [ ] README: setup snippets for Claude Code, Kiro IDE, and Kiro CLI.
-- [ ] Release `v0.2.0`: tag, and test the GitHub install (`npm install -g github:…#v0.2.0`).
+- [x] The server's `instructions` (the hard rules) and the `export-chats` prompt.
+- [x] Elicitation to confirm delivery where the client supports it. A decline moves nothing.
+- [x] `schemas/manifest.v2.json`, generated from the zod schema in `src/core/manifest.ts`, and
+      the `ai-chat-export/manifest-schema` export.
+- [x] CLI: `deliver` and `mcp`. `CHAT_EXPORT_LOG_CLIENT=1` logs the client name.
+- [x] `bin.ts` checks for Node 24+ before loading anything. The stdio server stops cleanly when
+      stdin ends.
+- [x] MCP tests over the SDK's in-memory transport pair:
+  - list the tools, the instructions, and the prompt
+  - call each tool against fixtures
+  - elicitation accept and decline
+  - errors
+  - plus a stdio round trip against the built binary
+- [x] README: setup snippets for Claude Code, Kiro IDE, Kiro CLI, and any other harness.
+- [ ] Release `v0.2.0`, after the manual checks: tag it, and test the GitHub install
+      (`npm install -g github:zachmueller/ai-chat-export#v0.2.0`).
 
-**Manual investigation (maintainer).** These need a person at the real harnesses. Record the
-results in DESIGN.md under "Client support".
+**Manual investigation (maintainer).** These need a person at the real harnesses.
+[manual-checks.md](manual-checks.md) walks through them step by step. Record the results in DESIGN.md under "Client
+support", and add client names to `src/mcp/clients.ts`.
 
-- [ ] Client names:
-  - temporarily log the client's name and version to stderr, nothing else
-  - record what Claude Code, Kiro IDE, and Kiro CLI report
-  - fill in the `likely_current` mapping table
+- [ ] Client names: record what Claude Code, Kiro IDE, and Kiro CLI report, and fill in the
+      `likely_current` mapping table.
 - [ ] Own session id: for each harness, find out whether and how the agent can learn its own
-      session id. Update `session_id` and the prompt text to match.
+      session id. Update the `session_id` description and the prompt text to match.
 - [ ] Capability matrix. For each harness, check whether:
   - MCP prompts are shown to the user
   - `instructions` are honored

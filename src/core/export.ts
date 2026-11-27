@@ -4,6 +4,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   imageCount,
@@ -27,6 +28,7 @@ import {
   type Format,
   type SessionSummary,
 } from './model.js';
+import { manifestProblems } from './manifest.js';
 import type { ChangeContext } from './render/html.js';
 import type { TranscriptSource } from './sources/base.js';
 import { VERSION } from './version.js';
@@ -410,4 +412,65 @@ export function verifyBundle(dir: string): string[] {
     if (name !== MANIFEST && !listed.has(name)) problems.push(`unexpected file ${name}`);
   }
   return problems;
+}
+
+export interface Delivery {
+  delivered: string;
+  bundle_digest: string;
+  sessions: number;
+}
+
+/**
+ * Moves a checked preview bundle into the delivery directory, where a publisher picks it up
+ * (DESIGN.md "Preview, then deliver"). The bundle must pass the manifest schema and
+ * `verifyBundle`. It's copied into a `.partial-` sibling, checked again, renamed into place, and
+ * only then is the preview removed. It never overwrites a bundle.
+ */
+export function deliverBundle(bundlePath: string, exportDir: string | undefined): Delivery {
+  if (!exportDir) {
+    throw new ExportError(
+      'no delivery directory: set [export] dir in the config file to deliver bundles',
+    );
+  }
+  const source = resolve(bundlePath);
+  const name = basename(source);
+  if (name.startsWith('.'))
+    throw new ExportError(`${name} is a partial or hidden folder, not a bundle`);
+  if (isInside(source, exportDir))
+    throw new ExportError(`${source} is already in the delivery directory`);
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(join(source, MANIFEST), 'utf8'));
+  } catch {
+    throw new ExportError(
+      `${source} has no readable ${MANIFEST}; is it a bundle from export_sessions?`,
+    );
+  }
+  const shape = manifestProblems(manifest);
+  if (shape.length)
+    throw new ExportError(
+      `the manifest doesn't match format ${FORMAT_VERSION}: ${shape.slice(0, 3).join('; ')}`,
+    );
+  const problems = verifyBundle(source);
+  if (problems.length)
+    throw new ExportError(`the bundle changed since it was previewed: ${problems.join('; ')}`);
+
+  mkdirSync(exportDir, { recursive: true });
+  const target = join(exportDir, name);
+  if (existsSync(target))
+    throw new ExportError(`${target} already exists; bundles are never overwritten`);
+  const partial = join(exportDir, `${PARTIAL_PREFIX}${name}`);
+  rmSync(partial, { recursive: true, force: true });
+  try {
+    cpSync(source, partial, { recursive: true, errorOnExist: true });
+    const copied = verifyBundle(partial);
+    if (copied.length) throw new ExportError(`the copy didn't verify: ${copied.join('; ')}`);
+    renameSync(partial, target);
+  } catch (error) {
+    rmSync(partial, { recursive: true, force: true });
+    throw error;
+  }
+  rmSync(source, { recursive: true, force: true });
+  const m = manifest as Manifest;
+  return { delivered: target, bundle_digest: m.bundle_digest, sessions: m.sessions.length };
 }

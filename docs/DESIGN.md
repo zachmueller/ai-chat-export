@@ -7,7 +7,8 @@ record every changed decision in the [decision log](#decision-log) at the bottom
 [`macos-app-v0.1.0`](https://github.com/zachmueller/ai-chat-export/releases/tag/macos-app-v0.1.0).
 The project is now a TypeScript package: a core library with a CLI and an MCP server on top.
 
-- Sections marked **(planned)** describe agreed design that isn't built yet.
+- Everything described here is built. The one exception is the client support table, which is
+  waiting on manual checks in real harnesses.
 - [ROADMAP.md](ROADMAP.md) tracks which phase builds what.
 - The parsing knowledge comes from two earlier implementations, measured against real data:
   - the Swift app, for Claude Code
@@ -37,7 +38,7 @@ The project is now a TypeScript package: a core library with a CLI and an MCP se
 
 - Publishing, uploading, remote manifests, or code-review integration. That's always a separate
   process, which reads the bundles this package delivers (see
-  [Export, delivery, and the bundle contract](#export-delivery-and-the-bundle-contract-planned)).
+  [Export, delivery, and the bundle contract](#export-delivery-and-the-bundle-contract)).
 - Network transports for MCP (HTTP or SSE). The server is local and stdio only.
 - Semantic or embedding search, or any LLM call from the package.
 - Editing, resuming, or replaying conversations.
@@ -1149,7 +1150,7 @@ This is the only view. It's laid out for someone reviewing what the human direct
 Each file is named `<store>_<yyyymmdd-HHMMSS of session start>_<first 8 of session id>.html`, for
 example `claude-code_20261120-091000_1a2b3c4d.html`.
 
-## Export, delivery, and the bundle contract (planned)
+## Export, delivery, and the bundle contract
 
 Publishing is always a separate, standalone process. This package's job ends when a complete,
 previewed bundle is in the delivery directory.
@@ -1188,6 +1189,11 @@ renamed. Publishers should ignore dot-prefixed entries.
 A bundle is one HTML file per session plus `manifest.json`. The manifest is described by
 `schemas/manifest.v2.json` and versioned by `format_version`. A breaking change bumps the
 version and gets a decision-log entry.
+- **One source of truth.** The schema is defined once, in zod, in `src/core/manifest.ts`.
+  Delivery validates against it, and the published JSON Schema is generated from it. A test
+  fails if the committed file is stale; regenerate it with `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test`.
+- **Delivery.** `deliverBundle` in `export.ts` re-verifies the copy inside `.partial-<name>`
+  before renaming it, so a failed copy never appears under the final name.
 
 | Field | Contents |
 |---|---|
@@ -1214,24 +1220,42 @@ version and gets a decision-log entry.
   and what to re-upload. It should check `bundle_digest` before publishing. An MCP publish tool
   should be marked `destructiveHint` and `openWorldHint`, so clients don't auto-approve it.
 
-## MCP server (planned)
+## MCP server
 
 ```
 ai-chat-export mcp [--config PATH]
 ```
 
+- **Code.** `src/mcp/server.ts` (`createServer`), `stdio.ts`, `clients.ts`, and `text.ts`. Every
+  tool is a core call: `findSessions`, `sessionOutline`, `exportWithConfig`, `deliverBundle`.
 - **Transport.** stdio only (`StdioServerTransport`). Logs go to stderr, never stdout, because
   stdout carries the protocol. There's no network listener.
-- **Config.** It's read once at startup.
+  - The server stops when the client closes the connection or stdin ends. The SDK transport
+    doesn't treat end-of-stdin as a close by itself.
+  - A test drives the built binary over real stdio, so stray stdout output would fail it.
+- **Config.** It's read once at startup, and its warnings go to stderr as well as into every
+  result.
+- **Node check.** `bin.ts` checks the Node version before loading anything. A harness's `PATH`
+  may find an older `node`, and that's then a clear message on stderr rather than a confusing
+  failure.
+- **Client logging.** `CHAT_EXPORT_LOG_CLIENT=1` logs the client's name and version to stderr
+  once, as soon as they're known. This is for filling in `src/mcp/clients.ts`.
+- **SDK weight.** `@modelcontextprotocol/sdk` brings about 85 transitive packages, mostly for
+  its HTTP transports, which aren't used. That's accepted for the official SDK.
 
 | Tool | Purpose | Annotations | Auto-approve? |
 |---|---|---|---|
-| `find_sessions` | [Search](#search-planned) | `readOnlyHint` | Safe |
+| `find_sessions` | [Search](#search) | `readOnlyHint` | Safe |
 | `get_session_outline` | [Outline](#outline) | `readOnlyHint` | Safe |
 | `export_sessions` | Scrub, render, and write a preview bundle. Returns the preview summary. | none (writes only to a new local directory) | Safe |
 | `deliver_bundle` | Check a preview, then move it into `[export] dir` | `destructiveHint: false`, `idempotentHint: false` | **No.** This is the user's confirmation step. |
 
 The tools are registered with `McpServer.registerTool`, with zod input and output schemas.
+- **Results.** Each result has `structuredContent` (the JSON documented above) plus a short text
+  table, for clients that show the model text only.
+- **Errors.** Known errors come back as tool errors (`isError`) with a code prefix the agent can
+  act on: `invalid_request:`, `session_not_found:`, `export_failed:`, `git_failed:`, or
+  `not_confirmed:`.
 
 **`export_sessions(refs, out_dir?, label?, description?, change?, metadata?, options?)`**
 - `refs` must be explicit. The tool never picks sessions.
@@ -1260,18 +1284,26 @@ The tools are registered with `McpServer.registerTool`, with zod input and outpu
 - `export_sessions` takes only explicit refs.
 - Only `deliver_bundle` puts a bundle where a publisher can see it. Clients ask before running it,
   and it checks that what's delivered is exactly what was previewed.
-- Where the client supports MCP elicitation, the server also confirms through `elicitInput`.
-  That's an extra, never the only gate.
+- **Elicitation.** Where the client supports MCP elicitation, `deliver_bundle` also asks through
+  `elicitInput` (a form with one `deliver` boolean). A decline moves nothing. It's an extra,
+  never the only gate: without elicitation, the client's tool approval is the gate. Selection
+  doesn't use elicitation; the agent asks in chat.
 
-**Client support** (filled in during Phase 5) covers Claude Code, Kiro IDE, and Kiro CLI. For each
-client it records:
-- the client name
-- whether the agent can learn its own session id
-- whether MCP prompts are shown to the user
-- whether `instructions` are honored
-- whether `structuredContent` is shown or only text
-- whether tool annotations are respected for auto-approve
-- whether elicitation is supported
+**Client support.** These are filled in by the maintainer's manual checks (ROADMAP Phase 5).
+`?` means not checked yet.
+
+| | Claude Code | Kiro IDE | Kiro CLI |
+|---|---|---|---|
+| `clientInfo.name` | `claude-code` (assumed) | ? | ? |
+| The agent can learn its own session id | ? | ? | ? |
+| MCP prompts shown to the user | ? | ? | ? |
+| Server `instructions` honored | ? | ? | ? |
+| `structuredContent` shown, or text only | ? | ? | ? |
+| Tool annotations respected for auto-approve | ? | ? | ? |
+| Elicitation supported | ? | ? | ? |
+
+`src/mcp/clients.ts` maps client names to formats for `likely_current`. Only `claude-code` is in
+it so far.
 
 ## CLI
 
@@ -1279,7 +1311,7 @@ Every command prints JSON to stdout. Errors are JSON too
 (`{"error": {"code", "message"}}`), with a non-zero exit code: 1 for a failure, 2 for a usage
 error. Bad search input (a date, a store name, a limit) is `invalid_request` with exit 2. A git
 failure is `git_failed` with exit 1. `--config PATH` is accepted by every command except
-`version` and `help`. `deliver` and `mcp` are planned.
+`version` and `help`.
 
 ```bash
 ai-chat-export version
@@ -1306,8 +1338,8 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 
 - **The package.**
   - One npm package, `ai-chat-export`, ESM only.
-  - Subpath exports: `ai-chat-export` (re-exports the core) and `ai-chat-export/core`.
-    `ai-chat-export/manifest-schema` arrives with the bundle.
+  - Subpath exports: `ai-chat-export` (re-exports the core), `ai-chat-export/core`, and
+    `ai-chat-export/manifest-schema` (`schemas/manifest.v2.json`).
   - The bin is `ai-chat-export` (`dist/bin.js`).
   - `"private": true` guards against an accidental registry publish.
 - **Node 24 or later.**
@@ -1464,3 +1496,8 @@ Arguments are parsed with `util.parseArgs`, so no dependency is needed.
 | 2026-11-27 | A `repo_path` outside git matches the path as given, with a warning | Non-git folders are still useful filters, and only a change search needs git. |
 | 2026-11-27 | Export with a change computes signals before scrubbing, and scrubs their file lists into the manifest | Scrubbing can rewrite paths. The manifest is published, so the file lists need the same rules. |
 | 2026-11-27 | `exportWithConfig` in `src/core/actions.ts` is the one export path for the CLI and MCP | Both front ends stay thin and behave the same. |
+| 2026-11-27 | The manifest schema is defined once in zod, and `schemas/manifest.v2.json` is generated from it, with a test for staleness | Delivery and publishers check the same contract, and the two can't drift. |
+| 2026-11-27 | Elicitation is used only to confirm delivery, not to pick sessions | Delivery is the step that can't be undone. Picking stays a conversation, which works in every client. |
+| 2026-11-27 | `bin.ts` checks the Node version before loading anything | Harnesses launch servers with their own `PATH`, and an older `node` would otherwise fail obscurely. |
+| 2026-11-27 | The stdio server also stops when stdin ends | The SDK transport doesn't, which left an unsettled top-level await and a non-zero exit. |
+| 2026-11-27 | Tool errors carry a code prefix (`invalid_request:`, `session_not_found:`, ...) | The agent can tell a bad request from a missing session or a failed delivery without parsing prose. |

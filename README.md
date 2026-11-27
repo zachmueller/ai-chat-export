@@ -10,28 +10,16 @@ readable without JavaScript. Credentials are scrubbed before rendering.
 
 ## Status
 
-**Under construction.** This is the TypeScript rewrite. It has three parts: a core library, a
-JSON-printing CLI, and an MCP server.
+**Built, and waiting on checks in real harnesses before the first release (`v0.2.0`).** It has
+three parts: a core library, a JSON-printing CLI, and an MCP server that any harness can launch.
+The design is in [docs/DESIGN.md](docs/DESIGN.md), and the plan in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
-- The core is ported: the Claude Code and Kiro parsers, credential scrubbing, the HTML renderer,
-  and preview bundles.
-- The CLI can already do the following:
-  - search sessions: `ai-chat-export find --query "parser"`, or `find --change` for the
-    sessions behind your current branch, with the evidence for each
-  - outline one session: `ai-chat-export outline REF`
-  - export a preview bundle: `ai-chat-export export REF ...`
-  - smoke-test every local session: `ai-chat-export smoke`
-- Stores are found automatically. An optional config file adds or overrides stores, adds scrub
-  patterns, and sets the delivery directory (see [Configure](#configure)).
-- The MCP server comes next (see [docs/ROADMAP.md](docs/ROADMAP.md)).
+What it does:
 
-The design is in [docs/DESIGN.md](docs/DESIGN.md).
-
-What it will do:
-
-1. **Find sessions.** You can search by text, by time, or by the change you're working on. For a
-   change, it ranks the sessions that edited your changed files or made your commits, and shows
-   the evidence for each one.
+1. **Find sessions** by text, by time, or by the change you're working on, across every
+   harness's sessions on this machine. For a change, it ranks the sessions that edited your
+   changed files or made your commits, and shows the evidence for each one.
 2. **Export a preview.** Each session you pick becomes a scrubbed HTML file, laid out user-first:
    your prompts stand out, and the agent's work is collapsed.
 3. **Deliver it,** once you've checked the preview, to a folder you configure. Any separate
@@ -39,16 +27,55 @@ What it will do:
 
 ## Install
 
-The package is distributed from GitHub only, and needs Node 24 or later. There's no release of
-the TypeScript version yet. Once `v0.2.0` is tagged:
+The package is distributed from GitHub only, and needs Node 24 or later. Install it globally,
+pinned to a release tag:
 
 ```bash
 npm install -g github:zachmueller/ai-chat-export#v0.2.0
 ai-chat-export version
 ```
 
-Setup snippets for Claude Code, Kiro IDE, and Kiro CLI will arrive with the MCP server. Every
-harness will launch the same command, `ai-chat-export mcp`.
+Until `v0.2.0` is tagged, use `#main` instead of `#v0.2.0`.
+
+## Set up your harness
+
+Every harness launches the same command, `ai-chat-export mcp`, and reads the same optional config
+file (see [Configure](#configure)).
+
+**Claude Code**
+
+```bash
+claude mcp add --scope user ai-chat-export -- ai-chat-export mcp
+```
+
+**Kiro IDE and Kiro CLI.** Add this to `~/.kiro/settings/mcp.json`, or to
+`.kiro/settings/mcp.json` in a workspace:
+
+```json
+{
+  "mcpServers": {
+    "ai-chat-export": { "command": "ai-chat-export", "args": ["mcp"] }
+  }
+}
+```
+
+**Any other MCP client.** Use a stdio server with command `ai-chat-export` and args `["mcp"]`.
+
+**If the harness can't find Node 24.** A harness launches servers with its own `PATH`, which
+may find a different `node`. If so, the server exits with a message on stderr. Then give the
+harness absolute paths instead:
+
+```bash
+which node                                  # must be Node 24 or later
+npm root -g                                 # the global node_modules folder
+# command: /path/to/node
+# args:    ["<npm root -g>/ai-chat-export/dist/bin.js", "mcp"]
+```
+
+**Using it.** Ask your agent to "export the chats for my branch" or "find yesterday's Kiro chat
+about the parser". In clients that show MCP prompts, the `export-chats` prompt walks through the
+whole workflow. The agent shows you candidates with their reasons, and you pick. It exports a
+preview for you to check, and delivers it only after you say so.
 
 ## Configure
 

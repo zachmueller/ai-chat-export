@@ -10,3 +10,5 @@ package-lock.json
 test/fixtures/
 test/expected/
 .claude/
+# Generated from src/core/manifest.ts (CHAT_EXPORT_UPDATE_GOLDEN=1 npm test).
+schemas/

@@ -27,12 +27,11 @@ describe('cli', () => {
     expect(JSON.parse(r.out).error.code).toBe('usage');
   });
 
-  it('reports planned commands as not implemented, naming the phase', async () => {
-    const r = await cli('deliver');
+  it('explains a deliver with no delivery directory', async () => {
+    const r = await cli('deliver', '/nowhere');
     expect(r.code).toBe(1);
-    const body = JSON.parse(r.out);
-    expect(body.error.code).toBe('not_implemented');
-    expect(body.error.message).toContain('Phase 5');
+    expect(JSON.parse(r.out).error.code).toBe('export_failed');
+    expect((await cli('deliver')).code).toBe(2);
   });
 
   it('reports unknown commands as JSON errors', async () => {

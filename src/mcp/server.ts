@@ -1,0 +1,446 @@
+// The MCP front end (DESIGN.md "MCP server"): four tools, the hard rules as server
+// instructions, and the `export-chats` workflow prompt. Thin: every operation is a core call.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import {
+  availableSourcesFor,
+  DateError,
+  deliverBundle,
+  ExportError,
+  exportWithConfig,
+  findSessions,
+  GitError,
+  loadConfig,
+  SearchError,
+  sessionOutline,
+  SessionNotFound,
+  VERSION,
+  type Config,
+  type FindRequest,
+} from '../core/index.js';
+import { formatForClient } from './clients.js';
+import { deliveryText, findText, outlineText, previewText } from './text.js';
+
+export const INSTRUCTIONS = `ai-chat-export finds, previews and exports local AI coding-assistant sessions (Claude Code, Kiro IDE, Kiro CLI) as self-contained HTML. It searches every harness store on this machine, whichever harness is calling.
+
+Hard rules:
+- Never export sessions the user didn't pick. find_sessions only suggests; show its table and let the user choose.
+- Show each candidate's reasons verbatim. Refer to sessions by ref (e.g. claude-code:0e75e567), not by rank.
+- Repeat the chosen refs back to the user before calling export_sessions.
+- After export_sessions, tell the user where the preview is, that redaction covers credentials only, and that images can't be scrubbed. Ask them to check the files.
+- Call deliver_bundle only after the user has explicitly said the preview is fine.
+- Never paste transcript content into the chat beyond what the tools return.
+- If more than one row has likely_current, ask which session the user means.`;
+
+export const WORKFLOW = `Help me export AI chat sessions with the ai-chat-export tools.
+
+1. Find candidates with find_sessions.
+   - For "the chats behind my change/branch/PR/review": pass repo_path (this repository's absolute path) and change: {}.
+   - For "this session" or "the chat about X": pass query and/or since; add repo_path to stay in this repository.
+   - Show me the results as a table: ref, harness, title, when, prompts, and the reasons verbatim. Flag likely_current rows.
+2. Let me choose. I may say "1 and 3", "drop the Kiro one", or "also look for X"; re-run find_sessions with other filters as often as I like. Use get_session_outline when I can't tell sessions apart.
+3. Repeat the chosen refs back to me, then call export_sessions with them (and the same change and repo_path for a change bundle).
+4. Show me the preview: each file with its size, prompts, images and redactions, and the folder. Say that redaction covers credentials only and that images can't be scrubbed.
+5. Wait until I explicitly confirm. Then call deliver_bundle with the bundle path, and report where it went.`;
+
+export interface ServerOptions {
+  /** A loaded config; otherwise it's loaded from `configPath` (or the default lookup). */
+  config?: Config;
+  configPath?: string;
+  /** Logs the client's name and version to stderr on the first call (manual Phase 5 step). */
+  logClient?: boolean;
+  now?: () => Date;
+  log?: (line: string) => void;
+}
+
+const changeShape = {
+  base: z
+    .string()
+    .optional()
+    .describe('Base branch or ref. Default: config, then origin/HEAD, then main or master.'),
+  pad: z
+    .string()
+    .optional()
+    .describe('Time before the first commit to include, e.g. 48h (default) or 3d.'),
+  include_uncommitted: z
+    .boolean()
+    .optional()
+    .describe('Count uncommitted edits as changed files. Default true.'),
+  include_untracked: z.boolean().optional().describe('Also count untracked files. Default false.'),
+};
+
+const looseRecord = z.record(z.string(), z.unknown());
+
+function ok(text: string, structured: Record<string, unknown>): CallToolResult {
+  return { content: [{ type: 'text', text }], structuredContent: structured };
+}
+
+function fail(code: string, message: string): CallToolResult {
+  return { isError: true, content: [{ type: 'text', text: `${code}: ${message}` }] };
+}
+
+/** Known errors become tool errors the agent can act on; anything else is a bug and rethrows. */
+function guard(fn: () => CallToolResult | Promise<CallToolResult>): Promise<CallToolResult> {
+  return (async () => {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof SearchError || e instanceof DateError)
+        return fail('invalid_request', e.message);
+      if (e instanceof SessionNotFound) return fail('session_not_found', e.message);
+      if (e instanceof ExportError) return fail('export_failed', e.message);
+      if (e instanceof GitError) return fail('git_failed', e.message);
+      throw e;
+    }
+  })();
+}
+
+export function createServer(options: ServerOptions = {}): McpServer {
+  const config =
+    options.config ?? loadConfig(options.configPath ? { path: options.configPath } : {});
+  const now = options.now ?? (() => new Date());
+  const log = options.log ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const server = new McpServer(
+    { name: 'ai-chat-export', version: VERSION },
+    { instructions: INSTRUCTIONS, capabilities: { tools: {}, prompts: {} } },
+  );
+  let logged = false;
+  const client = () => {
+    const info = server.server.getClientVersion();
+    // Log once, as soon as the client's name is known (the initialized notification can be
+    // handled before the name is recorded, so a tool call may be the first chance).
+    if (options.logClient && !logged && info !== undefined) {
+      logged = true;
+      log(
+        `ai-chat-export: client name=${JSON.stringify(info?.name ?? null)} version=${JSON.stringify(info?.version ?? null)}`,
+      );
+    }
+    return info;
+  };
+  server.server.oninitialized = () => {
+    client();
+  };
+
+  server.registerTool(
+    'find_sessions',
+    {
+      title: 'Find sessions',
+      description:
+        'Ranked candidate sessions from every local harness store, each with the reasons it matched. ' +
+        'All filters are optional and combine. With change, sessions are ranked by evidence against the ' +
+        "current branch's change (edited changed files, made its commits, same branch) into tiers. " +
+        'query: every term must appear, "quoted phrases" as a unit, case- and accent-insensitive; it filters. ' +
+        'Results are suggestions: the user picks. Refer to sessions by ref.',
+      inputSchema: {
+        repo_path: z
+          .string()
+          .optional()
+          .describe(
+            'Absolute path inside a git repo: only sessions in it or its worktrees. Required with change.',
+          ),
+        change: z
+          .object(changeShape)
+          .optional()
+          .describe(
+            "Rank against the change on repo_path's current branch. Pass {} for the defaults.",
+          ),
+        query: z
+          .string()
+          .optional()
+          .describe('Text to match. Every term must appear; "quoted phrases" match as a unit.'),
+        scope: z
+          .enum(['user', 'all'])
+          .optional()
+          .describe(
+            'user (default): titles, first prompts and user turns. all: also agent text and tool I/O.',
+          ),
+        since: z
+          .string()
+          .optional()
+          .describe(
+            'ISO date or date-time, a duration before now (48h, 7d, 2w), or now/today/yesterday.',
+          ),
+        until: z
+          .string()
+          .optional()
+          .describe('Same forms as since. A date means the end of that day.'),
+        stores: z
+          .array(z.string())
+          .optional()
+          .describe('Only these stores (names as in searched.stores).'),
+        session_id: z
+          .string()
+          .optional()
+          .describe(
+            'Your own session id, if your harness tells you it; flags that row as likely_current.',
+          ),
+        limit: z.number().int().min(1).max(50).optional().describe('Rows to return. Default 15.'),
+      },
+      outputSchema: {
+        searched: looseRecord,
+        total: z.number(),
+        returned: z.number(),
+        omitted_by_tier: z
+          .object({ strong: z.number(), possible: z.number(), time_only: z.number() })
+          .nullable(),
+        candidates: z.array(z.looseObject({ ref: z.string(), reasons: z.array(z.string()) })),
+        warnings: z.array(z.string()),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (args) =>
+      guard(() => {
+        const request: FindRequest = {
+          ...(args.repo_path !== undefined ? { repoPath: args.repo_path } : {}),
+          ...(args.change !== undefined
+            ? {
+                change: {
+                  ...(args.change.base !== undefined ? { base: args.change.base } : {}),
+                  ...(args.change.pad !== undefined ? { pad: args.change.pad } : {}),
+                  ...(args.change.include_uncommitted !== undefined
+                    ? { includeUncommitted: args.change.include_uncommitted }
+                    : {}),
+                  ...(args.change.include_untracked !== undefined
+                    ? { includeUntracked: args.change.include_untracked }
+                    : {}),
+                },
+              }
+            : {}),
+          ...(args.query !== undefined ? { query: args.query } : {}),
+          ...(args.scope !== undefined ? { scope: args.scope } : {}),
+          ...(args.since !== undefined ? { since: args.since } : {}),
+          ...(args.until !== undefined ? { until: args.until } : {}),
+          ...(args.stores !== undefined ? { stores: args.stores } : {}),
+          ...(args.session_id !== undefined ? { sessionId: args.session_id } : {}),
+          ...(args.limit !== undefined ? { limit: args.limit } : {}),
+        };
+        const clientFormat = formatForClient(client()?.name);
+        const result = findSessions(request, {
+          config,
+          now: now(),
+          ...(clientFormat ? { clientFormat } : {}),
+        });
+        return ok(findText(result), result as unknown as Record<string, unknown>);
+      }),
+  );
+
+  server.registerTool(
+    'get_session_outline',
+    {
+      title: 'Outline a session',
+      description:
+        "A session's numbered user prompts (truncated), time range, files written and commits made. " +
+        'Use it to tell candidate sessions apart. Scrubbed; no agent output.',
+      inputSchema: {
+        ref: z.string().describe('A session ref from find_sessions, e.g. claude-code:0e75e567.'),
+        repo_path: z.string().optional().describe('Show files written relative to this repo.'),
+      },
+      outputSchema: {
+        ref: z.string(),
+        title: z.string(),
+        prompts: z.array(z.object({ n: z.number(), text: z.string() })),
+        files_written: z.array(z.string()),
+        commits_made: z.array(z.string()),
+        warnings: z.array(z.string()),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (args) =>
+      guard(() => {
+        const outline = sessionOutline(args.ref, {
+          config,
+          sources: availableSourcesFor(config),
+          ...(args.repo_path !== undefined ? { repoPath: args.repo_path } : {}),
+        });
+        return ok(outlineText(outline), outline as unknown as Record<string, unknown>);
+      }),
+  );
+
+  server.registerTool(
+    'export_sessions',
+    {
+      title: 'Export a preview',
+      description:
+        'Scrubs credentials from the chosen sessions and renders each to one self-contained HTML file, ' +
+        'in a new preview bundle with manifest.json. Only pass refs the user chose. It writes to a new ' +
+        'local folder (a temp folder by default) and never where a publisher picks bundles up; that is ' +
+        "deliver_bundle's job, after the user has checked the preview.",
+      inputSchema: {
+        refs: z.array(z.string()).min(1).describe('The refs the user chose.'),
+        out_dir: z
+          .string()
+          .optional()
+          .describe('Parent folder for the preview. Default: a new temp folder.'),
+        label: z.string().optional().describe('Bundle label; also names the bundle folder.'),
+        description: z.string().optional().describe('One line, kept in the manifest.'),
+        change: z
+          .object({
+            repo_path: z.string().describe('Absolute path inside the repo.'),
+            ...changeShape,
+          })
+          .optional()
+          .describe("Record the change on repo_path's current branch and each session's signals."),
+        metadata: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe("Copied into the manifest's extensions (e.g. a review id)."),
+        options: z
+          .object({
+            include_thinking: z.boolean().optional(),
+            include_subagents: z.boolean().optional(),
+            truncate_tool_output: z.boolean().optional(),
+            include_system_notices: z.boolean().optional(),
+          })
+          .optional(),
+      },
+      outputSchema: {
+        bundle: z.string(),
+        manifest: z.string(),
+        bundle_digest: z.string(),
+        kind: z.enum(['change', 'adhoc']),
+        sessions: z.array(
+          z.looseObject({ ref: z.string(), file: z.string(), file_url: z.string() }),
+        ),
+        total_redactions: z.number(),
+        total_images: z.number(),
+        warnings: z.array(z.string()),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    (args) =>
+      guard(() => {
+        const o = args.options ?? {};
+        const preview = exportWithConfig(
+          {
+            refs: args.refs,
+            ...(args.out_dir !== undefined ? { outDir: args.out_dir } : {}),
+            ...(args.label !== undefined ? { label: args.label } : {}),
+            ...(args.description !== undefined ? { description: args.description } : {}),
+            ...(args.metadata !== undefined ? { metadata: args.metadata } : {}),
+            options: {
+              ...(o.include_thinking !== undefined ? { includeThinking: o.include_thinking } : {}),
+              ...(o.include_subagents !== undefined
+                ? { includeSubagents: o.include_subagents }
+                : {}),
+              ...(o.truncate_tool_output !== undefined
+                ? { truncateToolOutput: o.truncate_tool_output }
+                : {}),
+              ...(o.include_system_notices !== undefined
+                ? { includeSystemNotices: o.include_system_notices }
+                : {}),
+            },
+            ...(args.change !== undefined
+              ? {
+                  change: {
+                    repoPath: args.change.repo_path,
+                    ...(args.change.base !== undefined ? { base: args.change.base } : {}),
+                    ...(args.change.include_uncommitted !== undefined
+                      ? { includeUncommitted: args.change.include_uncommitted }
+                      : {}),
+                    ...(args.change.include_untracked !== undefined
+                      ? { includeUntracked: args.change.include_untracked }
+                      : {}),
+                  },
+                }
+              : {}),
+            now: now(),
+          },
+          config,
+        );
+        return ok(previewText(preview), preview as unknown as Record<string, unknown>);
+      }),
+  );
+
+  server.registerTool(
+    'deliver_bundle',
+    {
+      title: 'Deliver a checked preview',
+      description:
+        'Moves a preview bundle from export_sessions into the configured delivery folder ([export] dir), ' +
+        'where a separate publishing process picks it up. Call it only after the user has looked at the ' +
+        'preview and explicitly said to go ahead. It verifies that nothing changed since the preview and ' +
+        'never overwrites a bundle.',
+      inputSchema: {
+        bundle_path: z.string().describe('The bundle path export_sessions returned.'),
+      },
+      outputSchema: {
+        delivered: z.string(),
+        bundle_digest: z.string(),
+        sessions: z.number(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    (args) =>
+      guard(async () => {
+        if (!config.export.dir) {
+          return fail(
+            'export_failed',
+            'no delivery directory: set [export] dir in the config file to deliver bundles',
+          );
+        }
+        // Clients that support elicitation get a confirmation from the server itself. It's an
+        // extra: the client's tool approval is the gate either way.
+        if (server.server.getClientCapabilities()?.elicitation) {
+          const answer = await server.server.elicitInput({
+            mode: 'form',
+            message: `Deliver ${args.bundle_path} to ${config.export.dir}? A publisher may pick it up from there.`,
+            requestedSchema: {
+              type: 'object',
+              properties: {
+                deliver: { type: 'boolean', title: 'Deliver this bundle', default: false },
+              },
+              required: ['deliver'],
+            },
+          });
+          if (answer.action !== 'accept' || answer.content?.deliver !== true) {
+            return fail('not_confirmed', 'the user did not confirm delivery; nothing was moved');
+          }
+        }
+        const delivery = deliverBundle(args.bundle_path, config.export.dir);
+        return ok(deliveryText(delivery), delivery as unknown as Record<string, unknown>);
+      }),
+  );
+
+  server.registerPrompt(
+    'export-chats',
+    {
+      title: 'Export chats',
+      description:
+        'Find, pick, preview and deliver AI chat sessions, with the human steps in place.',
+      argsSchema: {
+        what: z
+          .string()
+          .optional()
+          .describe(
+            'Which chats, e.g. "the chats for my branch" or "yesterday\'s Kiro chat about the parser".',
+          ),
+      },
+    },
+    (args) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `${WORKFLOW}${args.what ? `\n\nWhat I want to export: ${args.what}` : ''}`,
+          },
+        },
+      ],
+    }),
+  );
+
+  if (config.warnings.length)
+    log(`ai-chat-export: config warnings: ${config.warnings.join(' | ')}`);
+  return server;
+}

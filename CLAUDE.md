@@ -58,7 +58,17 @@ npm run lint               # ESLint (core boundary included) and Prettier --chec
 npm run format             # Prettier --write
 npm test                   # Vitest
 node dist/bin.js version   # run the built CLI
+node dist/bin.js mcp       # run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 or =/path logs the client name)
 ```
+
+- **The MCP server** (`src/mcp/`) is thin: every tool calls the core (`findSessions`,
+  `sessionOutline`, `exportWithConfig`, `deliverBundle`). Never write to stdout from server code,
+  because stdout carries the protocol. `test/mcp.test.ts` includes a stdio round trip against
+  `dist/`, so run `npm run build` before `npm test` when you change it.
+- **Manual harness checks** are in `docs/manual-checks.md`. Their results go into DESIGN.md
+  "Client support" and `src/mcp/clients.ts`.
+- **Schema and goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` also regenerates
+  `schemas/manifest.v2.json` from `src/core/manifest.ts`.
 
 - **Real data.** `CHAT_EXPORT_REAL_DATA=1 npm test` runs the opt-in real-data tests against this
   machine's stores, printing counts and timings. Never make it print titles, prompts, or HTML.
