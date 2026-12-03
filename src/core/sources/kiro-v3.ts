@@ -429,9 +429,13 @@ class LogParser {
 
   private toolCall(rid: string, at: Date | undefined, p: JsonObject): void {
     const callId = nonEmpty(p.toolCallId) ?? rid;
-    const name = nonEmpty(p.toolName) ?? 'tool';
-    const args = typeof p.args === 'string' ? loads(p.args) : p.args;
-    const use = withTitle(toolUse(callId, name, args), nonEmpty(p.title));
+    const recorded = typeof p.args === 'string' ? loads(p.args) : p.args;
+    // An MCP tool is loaded on demand and then run through a generic `tool_call` tool, whose
+    // args name the real one. Show that tool and its arguments, not the wrapper.
+    const wrapped = p.toolName === 'tool_call' ? wrappedTool(recorded) : undefined;
+    const name = wrapped?.name ?? nonEmpty(p.toolName) ?? 'tool';
+    const args = wrapped ? wrapped.args : recorded;
+    const use = withTitle(toolUse(callId, name, args), wrapped ? undefined : nonEmpty(p.title));
     const argPath = field(args, 'path');
     if (EDIT_TOOLS.has(name) && typeof argPath === 'string' && nonEmpty(argPath)) {
       use.filesWritten = [this.resolve(argPath)];
@@ -575,6 +579,17 @@ class LogParser {
 
 function turn(id: string, role: Turn['role'], at: Date | undefined, blocks: Block[]): Turn {
   return at === undefined ? { id, role, blocks } : { id, role, timestamp: at, blocks };
+}
+
+/**
+ * The tool behind a `tool_call` wrapper: `{tool_id: "tool::<server>::<tool>", arguments}`
+ * becomes `@<server>/<tool>`, the name Kiro itself shows. Any other id is used as it is.
+ */
+function wrappedTool(args: unknown): { name: string; args: unknown } | undefined {
+  const id = field(args, 'tool_id');
+  if (typeof id !== 'string' || nonEmpty(id) === undefined) return undefined;
+  const mcp = /^tool::([^:]+)::(.+)$/.exec(id);
+  return { name: mcp ? `@${mcp[1]}/${mcp[2]}` : id, args: field(args, 'arguments') };
 }
 
 function withTitle(use: ToolUse, title: string | undefined): ToolUse {

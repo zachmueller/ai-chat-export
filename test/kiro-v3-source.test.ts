@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync 
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { b64decode, normpath, readLines, resolveAgainst } from '../src/core/sources/common.js';
+import { oneLine } from '../src/core/render/tool-summary.js';
 import { KiroV3Source } from '../src/core/sources/kiro-v3.js';
 import {
   context,
@@ -371,6 +372,82 @@ describe('IDE session', () => {
 
 // ---------------------------------------------------------------------------------------------
 // Robustness
+
+describe('MCP tools loaded on demand', () => {
+  // Hand-written after sessions from kiro-cli 3.8.1 and Kiro IDE 1.5.49 (docs/transcript-formats.md).
+  const SESSION = 'sess_6f3a9c1e-2b4d-4e7a-8c15-0d9e7b2a4f31';
+
+  function loadMcp(edit?: (log: string) => void): { source: KiroV3Source; c: Conversation } {
+    const store = copyFixture('kiro-v3-mcp');
+    edit?.(join(store, '5b7e1c2a9d403f68', SESSION, 'messages.jsonl'));
+    const source = new KiroV3Source({ root: store });
+    const [summary] = source.listSessions();
+    if (summary === undefined) throw new Error('no session');
+    return { source, c: source.load(summary) };
+  }
+
+  it('shows the tool behind a tool_call wrapper, with its own arguments', () => {
+    const { source, c } = loadMcp();
+    const uses = [...iterToolUses(c)];
+    expect(uses.map((u) => u.name)).toEqual([
+      'load_resource',
+      '@ai-chat-export/find_sessions',
+      '@ai-chat-export/deliver_bundle',
+    ]);
+    expect(uses[1]?.input).toEqual({ repo_path: '/home/user/project', change: {} });
+    expect(uses[1]?.title).toBeUndefined();
+    expect(uses[1]?.result?.isError).toBe(false);
+    expect(uses[2]?.result?.isError).toBe(true);
+    expect(uses.map((u) => oneLine(u))).toEqual([
+      'tool::ai-chat-export::find_sessions',
+      undefined,
+      undefined,
+    ]);
+    expect(source.unknownTypes.size).toBe(0);
+    expect(userTurnCount(c)).toBe(1);
+  });
+
+  it('keeps a wrapper that names no tool as it was recorded', () => {
+    const { c } = loadMcp((log) => {
+      const odd = {
+        id: 'odd-call',
+        timestamp: '2026-12-03T09:00:13.000Z',
+        payload: {
+          type: 'tool_call',
+          toolCallId: 'odd',
+          toolName: 'tool_call',
+          args: { arguments: { x: 1 } },
+          title: 'Tool Call',
+        },
+      };
+      const other = {
+        id: 'other-call',
+        timestamp: '2026-12-03T09:00:14.000Z',
+        payload: {
+          type: 'tool_call',
+          toolCallId: 'other',
+          toolName: 'tool_call',
+          args: { tool_id: 'builtin.search', arguments: { query: 'parser' } },
+          title: 'Tool Call',
+        },
+      };
+      writeFileSync(
+        log,
+        `${readFileSync(log, 'utf8')}${JSON.stringify(odd)}\n${JSON.stringify(other)}\n`,
+      );
+    });
+    const uses = usesById(c);
+    expect(get(uses, 'odd')).toMatchObject({
+      name: 'tool_call',
+      title: 'Tool Call',
+      input: { arguments: { x: 1 } },
+    });
+    expect(get(uses, 'other')).toMatchObject({
+      name: 'builtin.search',
+      input: { query: 'parser' },
+    });
+  });
+});
 
 describe('robustness', () => {
   it('skips malformed lines and unknown payloads', () => {

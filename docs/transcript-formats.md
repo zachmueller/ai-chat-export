@@ -216,7 +216,7 @@ Tool results carry two more:
 
 ## Kiro (observed November 2026)
 
-Observed with Kiro IDE and `kiro-cli` 3.6.2, in a scratch repo. Kiro has two on-disk formats,
+Observed with Kiro IDE (up to 1.5.49) and `kiro-cli` 3.6.2 to 3.8.1, in a scratch repo. Kiro has two on-disk formats,
 split by **agent engine, not by app**:
 
 | Format | Written by | Store |
@@ -271,7 +271,7 @@ split by **agent engine, not by app**:
 |---|---|
 | `user` | Keep. `content` (string), `documents`, `images`. A user turn. `images` is a list of `{data, mimeType}` with base64 `data` (a pasted 450 KB PNG was 600 KB of base64). `_meta.kiro.userMessageTag` matches the next `turn_start`. |
 | `assistant` | Keep. `operationType: "Say"` is visible text. `operationType: "Reasoning"` has placeholder content (`"..."`) plus a signature, so it becomes an empty thinking block. Several `Say` records in one turn are one assistant message. |
-| `tool_call` | Keep. `toolCallId`, `toolName`, `args` (an object), `title` ("Run Command", "Replace in File"), `status` (`pending` when written). |
+| `tool_call` | Keep. `toolCallId`, `toolName`, `args` (an object), `title` ("Run Command", "Replace in File"), `status` (`pending` when written). MCP tools are wrapped: see [MCP tools](#mcp-tools-in-kiro-v3). |
 | `tool_result` | Keep. `toolCallId`, `content` (string), `success`, `status` (`completed`, `approved`, `failed`), `kind` (`execute`, `read`, `edit`), and `filePath` on `edit` results. Pair it with its call by `toolCallId`. A shell command with a non-zero exit is `status: failed`, `success: false`, and renders as an error. |
 | `pending_interaction`, `interaction_resolved` | Keep as a badge on the tool call. They're tool-approval prompts and answers. Their `toolCallId` is sometimes prefixed (`run_command_<id>`), so match on `modelToolUseId` when present and strip the prefix otherwise. `selectedOption` (`accept`, ...) shows whether the call was allowed. **Approvals for a subagent's tool calls are written here in the parent log, not in the subagent's file**, so matching runs across both. A `toolCallId` of `turn_approval_<...>` with `question: "Review changes"` and options `accept` / `reject` is an approval of the turn's file edits as a whole, tied to no single call. It renders as an `approval` notice in the loop ("Changes accepted"). |
 | `sub_agent_start`, `sub_agent_complete` | Keep. A subagent (see the parsing rules). `start` has `subSessionId`, `subAgentName` (e.g. `general-task-execution`), `prompt`, `explanation`, `toolName` (`invoke_sub_agent`) and `toolArgs` (a JSON string). `complete` has `subSessionId`, `response`, `status` (`success` or `error`) and `errorMessage`. |
@@ -345,6 +345,25 @@ split by **agent engine, not by app**:
   The unknown-record rule keeps the parser from failing. The real-data smoke test reports every
   payload type it doesn't know, which is how the first compacted session will get noticed.
 
+### MCP tools in Kiro v3
+
+Seen from `kiro-cli` 3.8.1 and Kiro IDE 1.5.49. The v3 engine loads MCP tools on demand, so an
+MCP call is recorded as two generic tools, never under its own name:
+
+| `toolName` | `args` | `title` | Use |
+|---|---|---|---|
+| `load_resource` | `{id: "tool::<server>::<tool>"}` | "Load Resource" on the call, "Tool Load" on the result | Keep as it is. It loads the tool's schema, and the summary line shows the `id`. |
+| `tool_call` | `{tool_id: "tool::<server>::<tool>", arguments: {…}}` | "Tool Call" | Unwrap. The tool use is named `@<server>/<tool>`, with `arguments` as its input and no title. |
+
+- **The name** `@<server>/<tool>` is what Kiro shows, and it's the `title` of the call's
+  `tool_result`. A `tool_id` in any other form is used as the name unchanged. A `tool_call`
+  with no `tool_id` stays as recorded.
+- **The result** is an ordinary `tool_result` with `kind: other` and an `actionType` such as
+  `mcp_<server>_<tool>`. A tool error is `success: false`, `status: failed`.
+- **No approval records** were written for these calls. Kiro approved them itself, which the
+  result records as `_meta.kiro.classifierApproved: true`.
+- **Kiro CLI v2 doesn't wrap.** There an MCP call is recorded under the tool's own name.
+
 ### Kiro CLI v2
 
 **Layout**
@@ -404,6 +423,7 @@ Kiro fixtures come from scratch-repo sessions that hold no private data. Before 
 
 | Session | Format | Covers |
 |---|---|---|
+| `sess_6f3a9c1e` | Kiro v3, hand-written (`kiro-v3-mcp/`) | MCP tools loaded on demand: a `load_resource`, then two `tool_call` wrappers, one of them failing |
 | `3089cdb1` | Kiro CLI v2 | glob, read, edit, a denied shell call, then shell and `git commit` on resume |
 | `f9824f35` | Kiro CLI v2 | a failing command, then editing two files |
 | `sess_2a05a1d7` | Kiro v3 (CLI) | a question, then `str_replace` and `git commit` on resume |

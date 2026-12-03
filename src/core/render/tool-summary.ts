@@ -76,6 +76,9 @@ export function oneLine(use: ToolUse): string | undefined {
     case 'Skill':
       text = field('skill') ?? field('command');
       break;
+    case 'load_resource':
+      text = field('id');
+      break;
     case 'read_file':
     case 'str_replace':
     case 'fs_write':

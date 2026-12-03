@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0.0",
+  "dataModelVersion": 1,
+  "id": "sess_6f3a9c1e-2b4d-4e7a-8c15-0d9e7b2a4f31",
+  "title": "Find Chats For Branch",
+  "agentMode": "vibe",
+  "workspacePaths": [
+    "/home/user/project"
+  ],
+  "rootPaths": [
+    "/home/user/project"
+  ],
+  "createdAt": "2026-12-03T09:00:00.000Z",
+  "lastModifiedAt": "2026-12-03T09:00:21.000Z",
+  "modelId": "auto",
+  "status": "idle"
+}
