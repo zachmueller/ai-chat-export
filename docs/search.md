@@ -121,13 +121,16 @@ sessions apart.
 Each row has `likely_current`, which flags the session that's probably the one asking, so the
 agent can tell its own conversation apart from the others.
 
-- If `session_id` is given, only the row with that id is flagged.
+- If `session_id` is given, only the row with that id is flagged. A prefix of the id is
+  enough, with or without Kiro's `sess_` in front.
 - Otherwise a row is flagged when it was written by the calling harness, updated in the last
   10 minutes, and inside `repo_path` when one is given. Several rows can qualify, and the agent
   then asks you which one.
 
-The calling harness is recognized from the name it sends when it connects. Only Claude Code is
-recognized so far, so for other harnesses nothing is flagged unless `session_id` is given.
+The calling harness is recognized from the name it sends when it connects. Claude Code and Kiro
+(on either of its engines) are recognized. For other harnesses nothing is flagged unless
+`session_id` is given. See the [harness notes](mcp.md#harness-notes) for which agents know
+their own id.
 
 ## Outline
 

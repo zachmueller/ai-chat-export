@@ -134,6 +134,8 @@ describe('mcp server', () => {
 
   it('flags the likely current session for a known client', async () => {
     expect(formatForClient('Claude-Code')).toBe('claude-code');
+    expect(formatForClient('kiro')).toBe('kiro-v3');
+    expect(formatForClient('Q DEV CLI')).toBe('kiro-cli-v2');
     expect(formatForClient('somebody')).toBeUndefined();
     const first = await call((await connect()).client, 'find_sessions', {
       since: '3650d',

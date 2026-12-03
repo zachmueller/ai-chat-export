@@ -248,8 +248,9 @@ stores ─▶ SessionSummary index (cheap) ─▶ filter: store, repo, time wind
 - **"Commit made"** matches `[branch hash]` lines in tool output against commits in range.
   **"Commit mentioned"** is any other hex prefix of 7+ characters that matches one.
 - **Client names** for `likely_current` come from the MCP initialize handshake
-  (`getClientVersion()`), mapped to formats in `src/mcp/clients.ts`. Add a harness there once
-  its name is known (`CHAT_EXPORT_LOG_CLIENT=1` logs it).
+  (`getClientVersion()`), mapped to formats in `src/mcp/clients.ts`. Kiro's name follows its
+  engine, as its format does: `kiro` on v3, `Q DEV CLI` on v2. Add a harness there once its
+  name is known (`CHAT_EXPORT_LOG_CLIENT=1` logs it).
 
 ## Rendering
 
@@ -302,8 +303,15 @@ registered with `McpServer.registerTool`, with zod input and output schemas. The
 - **The server stops when stdin ends,** as well as when the client closes the connection. The SDK
   transport doesn't treat end-of-stdin as a close by itself.
 - **The config** is read once at startup. Its warnings go to stderr as well as into every result.
-- **The server's `instructions`** and the `export-chats` prompt carry the workflow's hard rules.
-  Change them together.
+- **The server's `instructions`**, the `export-chats` prompt, and the tool descriptions all
+  carry the workflow's hard rules. Change them together. Kiro CLI's v2 engine drops the
+  instructions, so the descriptions have to stand alone.
+- **Every result's text is complete by itself.** Kiro's v3 engine shows the model the text and
+  never `structuredContent`, so anything the agent must act on (refs, reasons, the review link,
+  the bundle path, what was kept and dropped) goes into the text too.
+- **Kiro's v3 engine probes first.** Before connecting, it starts the server once more and sends
+  a `server/discover` request without initializing. The SDK answers "Method not found", and Kiro
+  carries on.
 
 ## Packaging
 
@@ -434,7 +442,8 @@ the row it replaces.
 | A bad `change.base` is an error, a bad config `default_base` a warning | The caller asked for that base. A config default applies to every repo and may not exist in some. |
 | A `repo_path` outside git matches as given, with a warning | Non-git folders are still useful filters. |
 | Keep the repo filter on recorded paths, even though it misses sessions started outside the repo | Cheap, and those sessions are found by searching without `repo_path`. |
-| "This session" from the client name plus recency, with an optional `session_id` | Harnesses rarely tell the agent its own id. Flag ambiguity instead of guessing. |
+| "This session" from the client name plus recency, with an optional `session_id` | Only Kiro's v3 engine tells the agent its own id. Flag ambiguity instead of guessing. |
+| The server never takes a session id from its own environment | Claude Code (`CLAUDE_CODE_SESSION_ID`) and Kiro CLI's v2 engine (`KIRO_SESSION_ID`) set one, but only when the server process starts. It would name the wrong session if the harness began a new conversation without restarting the server. |
 | Stateless refs, `limit` with counts omitted per tier, plus `get_session_outline` | Ranks shift between queries. Short lists need narrower filters, not pages. |
 | Unparseable dates are errors | Silently ignoring a filter misleads. |
 | Large searches warn and never refuse | The user can always narrow. |

@@ -142,7 +142,29 @@ before you make anything that changes my machine.
 7. Tell me how to load the server: in Kiro IDE, with this project open, reconnect it from the
    MCP panel (or restart the IDE); in Kiro CLI, start a new chat from PROJECT and check that
    /mcp lists it. Then I can ask for things like "export the chats for my branch".
+8. For Kiro CLI, run `kiro-cli mcp list` from PROJECT and check that ai-chat-export is listed
+   under the agent I chat with by default. If it's listed only under kiro_default, tell me that
+   my default agent doesn't load this project's servers, and that
+   `kiro-cli chat --agent kiro_default` does. Don't edit any agent's config.
 ```
+
+#### If Kiro doesn't load the server
+
+Kiro CLI loads a project's `.kiro/settings/mcp.json` for its built-in agent, `kiro_default`.
+A custom agent is different:
+
+- It loads the file when its config says `"includeMcpJson": true` (or
+  `"useLegacyMcpJson": true` in older configs).
+- It never loads it when its config sets either one to `false`.
+- When its config sets neither, only the v3 engine loads it.
+
+`kiro-cli mcp list`, run from the project, shows which agents have the server.
+
+If your default agent is one of those, pick one of these:
+
+- Start the chat with the built-in agent: `kiro-cli chat --agent kiro_default`.
+- Use an agent that sets `"includeMcpJson": true`. If the agent is managed for you, make your
+  own instead of editing it.
 
 ### Any other MCP-capable harness
 
@@ -183,7 +205,8 @@ Use the Claude Code prompt, but replace step 5 with:
   or `disabled` for each, and any config warnings.
 - In the harness, start a new session in the project. Claude Code and Kiro CLI list the server
   under `/mcp`, and Kiro IDE shows it in the MCP panel. It has five tools: `find_sessions`,
-  `get_session_outline`, `export_sessions`, `get_review`, and `deliver_bundle`.
+  `get_session_outline`, `export_sessions`, `get_review`, and `deliver_bundle`. If Kiro CLI
+  doesn't list it, see [If Kiro doesn't load the server](#if-kiro-doesnt-load-the-server).
 - Ask the agent "use find_sessions to list my sessions from today".
 
 Then see [Using ai-chat-export](usage.md).

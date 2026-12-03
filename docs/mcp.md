@@ -154,11 +154,35 @@ How well a harness follows them is up to the harness and its model.
 
 ## Harness notes
 
-- **Claude Code** is recognized by its client name, so `likely_current` works there without a
-  session id. Its VS Code extension advertises elicitation, but in testing the delivery form came
-  back unconfirmed. Press Done on the review page, and delivery doesn't need the form.
-- **Kiro IDE and Kiro CLI** aren't recognized by client name yet, so `likely_current` flags
-  nothing unless the agent passes its own `session_id`. Their support for MCP prompts,
-  elicitation, and the server's instructions hasn't been checked yet.
+What each harness does with the server, as tested. Kiro's behavior follows its agent engine, not
+the app. Kiro CLI runs its v3 engine for interactive chat and its v2 engine with
+`--no-interactive`, unless `--v2` or `--v3` says otherwise.
+
+| | Claude Code | Kiro, v3 engine | Kiro CLI, v2 engine |
+|---|---|---|---|
+| Tested with | the VS Code extension | `kiro-cli` 3.8.1 | `kiro-cli` 3.8.1 |
+| Client name | `claude-code` | `kiro` | `Q DEV CLI` |
+| Sessions it writes | `claude-code` | `kiro-v3` | `kiro-cli-v2` |
+| Gives the model the server's rules | yes | yes | no |
+| What the model sees of a result | `structuredContent` | the text only | `structuredContent` |
+| The agent knows its own session id | only from `CLAUDE_CODE_SESSION_ID` in its shell | yes, and it passes it as `session_id` | no |
+| Delivery form (elicitation) | advertised, but it came back unconfirmed | advertised | not advertised |
+
+- **`likely_current`** works in all three, because each client name is recognized. On Kiro's
+  v3 engine the agent passes its own id, so exactly one row is flagged.
+- **Rules.** Kiro CLI's v2 engine doesn't pass the server's instructions to the model. The agent
+  then has only the tool descriptions, which carry the same steps. In testing it still gave the
+  review link, said what redaction covers, and waited before delivering.
+- **Text only.** On Kiro's v3 engine the model never sees fields that are only in
+  `structuredContent`, such as `size_bytes` and `signals`. Everything the workflow needs,
+  including the review link and the bundle path, is in the text as well.
+- **Delivery form.** Press Done on the review page, and delivery doesn't need the form in any
+  harness. When there's nobody to ask (`kiro-cli --no-interactive`), Kiro's v3 engine cancels
+  the form, and `deliver_bundle` returns `not_confirmed` without moving anything.
+- **Prompts.** Both Kiro engines ask the server for its prompts when they connect. Whether each
+  app offers `export-chats` in a picker hasn't been checked.
+- **Kiro IDE** hasn't been checked yet.
+- **Kiro agents.** A custom agent may not load the project's servers at all. See
+  [Setup](setup.md#if-kiro-doesnt-load-the-server).
 - **Other harnesses** work if they support stdio MCP servers. Run the server with
   `CHAT_EXPORT_LOG_CLIENT=1` to see the client name a harness sends.
