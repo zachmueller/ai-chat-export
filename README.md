@@ -59,6 +59,7 @@ To install and register it yourself instead, see [Set up by hand](docs/setup.md#
 - [Internals](docs/internals.md): architecture, the normalized model, testing, and design
   decisions.
 - [Transcript formats](docs/transcript-formats.md): the on-disk formats and parsing rules.
+- [Planned changes](docs/planned.md): what's designed but not built yet.
 
 ## Privacy
 

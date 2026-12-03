@@ -17,6 +17,8 @@ Read these before making changes:
   - [privacy.md](docs/privacy.md): scrubbing, HTML safety, and the review page's guards
   - [cli.md](docs/cli.md) and [mcp.md](docs/mcp.md)
   - [bundles.md](docs/bundles.md): the bundle contract
+- [docs/planned.md](docs/planned.md): changes that are designed but not built. Delete a section
+  there when you build it.
 - The README stays short: an overview, a quick start, and links into `docs/`.
 
 ## Rules
