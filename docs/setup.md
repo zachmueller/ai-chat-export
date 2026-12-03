@@ -20,26 +20,20 @@ The quickest way is to let your agent do both: see
 
 ## Install
 
-The package is distributed from GitHub only. It isn't on the npm registry.
-
-**From a release.** Each release has a prebuilt package attached:
-
-```bash
-npm install -g https://github.com/zachmueller/ai-chat-export/releases/download/vX.Y.Z/ai-chat-export-X.Y.Z.tgz
-ai-chat-export version
-```
-
-**From a clone**, when no release has the version you want:
+You install it by cloning the repo and building it. There are no prebuilt packages, and it isn't
+on the npm registry.
 
 ```bash
 git clone https://github.com/zachmueller/ai-chat-export.git
 cd ai-chat-export
 npm install          # builds dist/
 npm install -g .     # links the ai-chat-export command to this checkout
+ai-chat-export version
 ```
 
-`npm install -g github:zachmueller/ai-chat-export` doesn't work. npm can't build a global git
-install, so use a release package or a clone.
+- Keep the checkout. The global command is a link to it, not a copy.
+- `npm install -g github:zachmueller/ai-chat-export` doesn't work, because npm can't build a
+  global git install.
 
 ## Set up with your agent
 
@@ -77,9 +71,7 @@ or anywhere outside this project.
    From here on, NODE is the absolute path to that Node 24+ binary, and NPM is the npm in the
    same folder.
 3. Install the package with NPM, unless `NPM ls -g ai-chat-export` shows it's already there:
-   - If the latest release at https://github.com/zachmueller/ai-chat-export/releases has an
-     `ai-chat-export-<version>.tgz` asset, run `NPM install -g <that asset's URL>`.
-   - Otherwise clone https://github.com/zachmueller/ai-chat-export.git into
+   - Clone https://github.com/zachmueller/ai-chat-export.git into
      ~/.local/share/ai-chat-export (or `git pull` there if it already exists), then run
      `NPM install` and `NPM install -g .` in that folder.
    - Don't use `npm install -g github:...`: it can't build this package.
@@ -120,9 +112,7 @@ before you make anything that changes my machine.
    From here on, NODE is the absolute path to that Node 24+ binary, and NPM is the npm in the
    same folder.
 3. Install the package with NPM, unless `NPM ls -g ai-chat-export` shows it's already there:
-   - If the latest release at https://github.com/zachmueller/ai-chat-export/releases has an
-     `ai-chat-export-<version>.tgz` asset, run `NPM install -g <that asset's URL>`.
-   - Otherwise clone https://github.com/zachmueller/ai-chat-export.git into
+   - Clone https://github.com/zachmueller/ai-chat-export.git into
      ~/.local/share/ai-chat-export (or `git pull` there if it already exists), then run
      `NPM install` and `NPM install -g .` in that folder.
    - Don't use `npm install -g github:...`: it can't build this package.
@@ -200,9 +190,7 @@ Then see [Using ai-chat-export](usage.md).
 
 ## Update
 
-- **Release install:** run the same `npm install -g <asset URL>` with the new version's URL.
-- **Clone install:** `git pull`, then `npm install` in the checkout. The global link already
-  points at it.
+Run `git pull`, then `npm install`, in the checkout. The global link already points at it.
 
 The registered paths don't change, so there's nothing to redo in the harness. Start a new
 session so it relaunches the server.

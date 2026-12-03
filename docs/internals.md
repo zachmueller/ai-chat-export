@@ -313,8 +313,8 @@ registered with `McpServer.registerTool`, with zod input and output schemas. The
 - **Node 24 or later.** `engines` says `>=24`, and `.node-version` pins 24. A build is needed even
   on Node 24, because Node's type stripping refuses files under `node_modules`.
 - **`dist/` isn't committed.** `prepare` builds it for clones and non-global git installs.
-- **Releases** are `vX.Y.Z` tags with the `npm pack` tarball attached as a GitHub release asset.
-  The tarball already contains `dist/`, so it installs with no build and no dev dependencies.
+- **Install is clone and build.** `npm install` in a checkout builds `dist/`, and
+  `npm install -g .` links the command to it. There are no release packages to produce.
   `npm install -g github:…` doesn't work: npm prepares global git dependencies without dev
   dependencies, so `tsc` is missing.
 - **The version** is set only in `src/core/version.ts`. A test checks `package.json` against it.
@@ -389,7 +389,7 @@ the row it replaces.
 | TypeScript on Node 24 | The official MCP SDK is TypeScript, and Node is common where MCP servers run. |
 | One core with thin front ends (CLI, MCP, review page), enforced by lint | The front ends behave the same, and the core stays testable and free of process and network concerns. |
 | Publishing is never part of this package. Remote manifests and merging belong to the publisher, and `metadata` passes through to `extensions`. | Keeps the package local-only, and lets publishers carry their own fields. |
-| GitHub-only distribution, from a release tarball | No registry account. The tarball carries `dist/`, so it installs without a build. |
+| GitHub-only distribution, installed by cloning and building. No release packages. | The users are developers who can build it. One install path, no registry account, and no release step per version. |
 | Register per project only, with per-project config and no fallback to the user-level file | Keeps machine-specific paths out of repos, and one project's settings out of another. |
 | Whole sessions, never turn ranges | Nothing is hidden from the reader, and there's no curation step. The manifest records the overlap with the change instead. |
 
