@@ -162,7 +162,7 @@ the app. Kiro CLI runs its v3 engine for interactive chat and its v2 engine with
 
 | | Claude Code | Kiro, v3 engine | Kiro CLI, v2 engine |
 |---|---|---|---|
-| Tested with | the VS Code extension | `kiro-cli` 3.8.1 | `kiro-cli` 3.8.1 |
+| Tested with | the VS Code extension | Kiro IDE 1.5.49 and `kiro-cli` 3.8.1 | `kiro-cli` 3.8.1 |
 | Client name | `claude-code` | `kiro` | `Q DEV CLI` |
 | Sessions it writes | `claude-code` | `kiro-v3` | `kiro-cli-v2` |
 | Gives the model the server's rules | yes | yes | no |
@@ -177,10 +177,16 @@ the app. Kiro CLI runs its v3 engine for interactive chat and its v2 engine with
 - **Text only.** On Kiro's v3 engine the model never sees fields that are only in
   `structuredContent`, such as `size_bytes` and `signals`. Everything the workflow needs,
   including the review link and the bundle path, is in the text as well.
-- **Prompts.** Both Kiro engines ask the server for its prompts when they connect. Whether each
-  app offers `export-chats` in a picker hasn't been checked.
-- **Kiro IDE** hasn't been checked yet.
-- **Kiro agents.** A custom agent may not load the project's servers at all. See
-  [Setup](setup.md#if-kiro-doesnt-load-the-server).
+- **Kiro IDE** runs the v3 engine, so it behaves as that column says. In testing it also:
+  - offered the `export-chats` prompt in the chat box
+  - showed the review link as a link that opens the browser
+  - ran every tool without asking, `deliver_bundle` included. That's why delivery needs Done
+    on the review page and doesn't count on the harness asking.
+- **Prompts in Kiro CLI.** Both engines ask the server for its prompts when they connect.
+  Whether the CLI offers `export-chats` in a picker hasn't been checked.
+- **When Kiro doesn't load the server,** its agent may find the `ai-chat-export` command and
+  run that instead. It then has none of the server's rules, and in testing it picked the
+  sessions itself. Delivery still needs Done. The two usual causes, an untrusted workspace and
+  a custom agent, are in [Setup](setup.md#if-kiro-doesnt-load-the-server).
 - **Other harnesses** work if they support stdio MCP servers. Run the server with
   `CHAT_EXPORT_LOG_CLIENT=1` to see the client name a harness sends.

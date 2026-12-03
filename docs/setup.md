@@ -97,7 +97,8 @@ or anywhere outside this project.
 ### Kiro IDE and Kiro CLI
 
 Registers in the project's `.kiro/settings/mcp.json`, kept out of git with `.git/info/exclude`.
-Both apps read that file when they work in this project.
+Both apps read that file when they work in this project. Kiro IDE reads it only once you've
+trusted the workspace.
 
 ```text
 Set up the ai-chat-export MCP server for this project only. Never register it at the user level
@@ -139,9 +140,10 @@ before you make anything that changes my machine.
    publishing process to pick up. If yes, set `dir` under `[export]` in the file at
    `config.path` from step 4. Create the file and its folders if needed, and keep anything
    already in it. Never edit ~/.config/ai-chat-export/config.toml.
-7. Tell me how to load the server: in Kiro IDE, with this project open, reconnect it from the
-   MCP panel (or restart the IDE); in Kiro CLI, start a new chat from PROJECT and check that
-   /mcp lists it. Then I can ask for things like "export the chats for my branch".
+7. Tell me how to load the server: in Kiro IDE, with this project open and its workspace
+   trusted, reconnect it from the MCP panel (or restart the IDE); in Kiro CLI, start a new chat
+   from PROJECT and check that /mcp lists it. Then I can ask for things like "export the chats
+   for my branch".
 8. For Kiro CLI, run `kiro-cli mcp list` from PROJECT and check that ai-chat-export is listed
    under the agent I chat with by default. If it's listed only under kiro_default, tell me that
    my default agent doesn't load this project's servers, and that
@@ -150,7 +152,11 @@ before you make anything that changes my machine.
 
 #### If Kiro doesn't load the server
 
-Kiro CLI loads a project's `.kiro/settings/mcp.json` for its built-in agent, `kiro_default`.
+**Kiro IDE: trust the workspace.** The IDE ignores a project's `.kiro/settings/mcp.json` until
+you trust the workspace, and it may not ask. Run **Workspaces: Manage Workspace Trust** from the
+Command Palette and choose Trust. The MCP panel then lists `ai-chat-export`.
+
+**Kiro CLI: check your agent.** The CLI loads the file for its built-in agent, `kiro_default`.
 A custom agent is different:
 
 - It loads the file when its config says `"includeMcpJson": true` (or
