@@ -83,7 +83,8 @@ export function renderReviewPage(manifest: Manifest, review: ReviewSummary, base
   head.push(
     '<p class="note">Open each session to read it in full, and uncheck any that shouldn\'t be ' +
       'exported. Each change is saved as you make it. Redaction covers credentials only, and ' +
-      "images can't be scrubbed, so check sessions with images closely.</p>",
+      "images can't be scrubbed, so check sessions with images closely. When you've finished, " +
+      'press Done: nothing is delivered until you do.</p>',
   );
   if (kept === 0) {
     head.push(

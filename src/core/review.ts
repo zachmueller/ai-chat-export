@@ -8,6 +8,11 @@ import { iso, refOf } from './model.js';
 
 export const REVIEW_FORMAT = 1;
 
+/** Delivery was asked for before the user pressed Done on the review page. */
+export class NotConfirmedError extends ExportError {
+  override name = 'NotConfirmedError';
+}
+
 export interface ReviewState {
   format: typeof REVIEW_FORMAT;
   bundle: string;

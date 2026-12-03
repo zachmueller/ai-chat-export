@@ -118,6 +118,9 @@ test.describe('the CLI', () => {
     expect(second.url).not.toBe(first.url);
     await page.goto(second.url);
     await expect(row(page, KIRO_CLI)).toHaveClass('dropped');
+    // Delivery is refused until Done is pressed.
+    await page.getByRole('button', { name: 'Done: keep 1 of 2' }).click();
+    await expect(page.getByText('Selection saved: 1 of 2 kept.')).toBeVisible();
     expect(await stop(second.child)).toBe(0);
 
     const delivered = await spawnCli(

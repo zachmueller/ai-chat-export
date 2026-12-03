@@ -10,6 +10,7 @@ import {
   htmlProblems,
   manifestProblems,
   markDone,
+  NotConfirmedError,
   MANIFEST,
   readManifest,
   readReview,
@@ -108,6 +109,7 @@ describe('delivery with a review', () => {
     const before = readManifest(bundle);
     const [, dropped] = files(bundle) as [string, string, string];
     setIncluded(bundle, dropped, false);
+    markDone(bundle);
     const outbox = join(tempDir(), 'outbox');
     const d = deliverReviewed(bundle, outbox);
     expect(d).toMatchObject({ sessions: 2, excluded: 1 });
@@ -133,6 +135,23 @@ describe('delivery with a review', () => {
     expect(existsSync(reviewPath(bundle))).toBe(false);
   });
 
+  it('refuses until Done is pressed, and again after a later change', () => {
+    const bundle = previewBundle(tempDir(), ['One', 'Two']);
+    const outbox = join(tempDir(), 'outbox');
+    expect(() => deliverReviewed(bundle, outbox)).toThrow(NotConfirmedError);
+    markDone(bundle);
+    setIncluded(bundle, files(bundle)[0] as string, false);
+    expect(() => deliverReviewed(bundle, outbox)).toThrow(/hasn't pressed Done/);
+    expect(existsSync(bundle)).toBe(true);
+    expect(existsSync(outbox)).toBe(false);
+    markDone(bundle);
+    expect(deliverReviewed(bundle, outbox)).toMatchObject({ sessions: 1, excluded: 1 });
+  });
+
+  it('reports a missing delivery folder before asking for Done', () => {
+    expect(() => deliverReviewed(previewBundle(), undefined)).toThrow(/no delivery directory/);
+  });
+
   it('delivers nothing when every session is unchecked', () => {
     const bundle = previewBundle();
     setIncluded(bundle, files(bundle)[0] as string, false);
@@ -147,6 +166,7 @@ describe('delivery with a review', () => {
     const bundle = previewBundle(tempDir(), ['One', 'Two']);
     const [kept, dropped] = files(bundle) as [string, string];
     setIncluded(bundle, dropped, false);
+    markDone(bundle);
     writeFileSync(join(bundle, kept), 'tampered');
     expect(() => deliverReviewed(bundle, tempDir())).toThrow(/changed since it was previewed/);
   });

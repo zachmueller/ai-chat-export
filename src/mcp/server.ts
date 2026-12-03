@@ -13,7 +13,7 @@ import {
   findSessions,
   GitError,
   loadConfig,
-  readManifest,
+  NotConfirmedError,
   reviewSummary,
   SearchError,
   sessionOutline,
@@ -34,8 +34,9 @@ Hard rules:
 - Never deliver sessions the user didn't keep. Only deliver_bundle puts anything where a publisher can see it.
 - Show find_sessions' reasons verbatim. Refer to sessions by ref (e.g. claude-code:0e75e567), not by rank.
 - Export the strong and possible candidates as one preview. Ask in chat first only when the search is ambiguous: several likely_current rows, or nothing above time_only.
-- After export_sessions, give the user review_url as a link, and say that redaction covers credentials only and that images can't be scrubbed. Then wait until they say they're done.
+- After export_sessions, give the user review_url as a link, and say that redaction covers credentials only and that images can't be scrubbed. Ask them to press Done on that page when they've finished, then wait until they say they're done.
 - Before deliver_bundle, call get_review and repeat the kept and dropped refs back to the user. Call deliver_bundle only after they explicitly say to go ahead.
+- deliver_bundle refuses until the user has pressed Done on the review page. Nothing said in chat replaces that: if it returns not_confirmed, give them the link again and wait.
 - Never paste transcript content into the chat beyond what the tools return.`;
 
 export const WORKFLOW = `Help me export AI chat sessions with the ai-chat-export tools.
@@ -45,8 +46,8 @@ export const WORKFLOW = `Help me export AI chat sessions with the ai-chat-export
    - For "this session" or "the chat about X": pass query and/or since; add repo_path to stay in this repository.
    - Show me the results briefly as a table: ref, harness, title, when, prompts, and the reasons verbatim. Flag likely_current rows.
 2. Export a permissive preview: call export_sessions with the strong and possible candidates (and the same change and repo_path for a change bundle). If the search was ambiguous, or found nothing above time_only, ask me first. Re-run find_sessions if I ask you to look for more.
-3. Give me the review_url as a link. On that page I read each session in full and uncheck any I don't want; my choices are saved as I go. Say that redaction covers credentials only and that images can't be scrubbed. Then wait until I say I'm done.
-4. Call get_review with the bundle path and repeat back which refs I kept and which I dropped. If I dropped everything, say there's nothing to deliver.
+3. Give me the review_url as a link. On that page I read each session in full and uncheck any I don't want, then press Done; my choices are saved as I go. Say that redaction covers credentials only and that images can't be scrubbed. Then wait until I say I'm done.
+4. Call get_review with the bundle path and repeat back which refs I kept and which I dropped. If I dropped everything, say there's nothing to deliver. If I haven't pressed Done, give me the link again: delivery is refused without it.
 5. Wait until I explicitly confirm. Then call deliver_bundle with the bundle path, and report where it went.`;
 
 export interface ServerOptions {
@@ -96,6 +97,7 @@ function guard(fn: () => CallToolResult | Promise<CallToolResult>): Promise<Call
       if (e instanceof SearchError || e instanceof DateError)
         return fail('invalid_request', e.message);
       if (e instanceof SessionNotFound) return fail('session_not_found', e.message);
+      if (e instanceof NotConfirmedError) return fail('not_confirmed', e.message);
       if (e instanceof ExportError) return fail('export_failed', e.message);
       if (e instanceof GitError) return fail('git_failed', e.message);
       throw e;
@@ -434,8 +436,9 @@ export function createServer(options: ServerOptions = {}): McpServer {
         'Moves a preview bundle from export_sessions into the configured delivery folder ([export] dir), ' +
         'where a separate publishing process picks it up. Only the sessions the user kept on the review ' +
         'page are delivered, under a manifest listing just those. Call it only after get_review and the ' +
-        "user's explicit go-ahead. It verifies that nothing changed since the preview, removes the " +
-        'preview afterwards, and never overwrites a bundle.',
+        "user's explicit go-ahead. It refuses with not_confirmed until the user has pressed Done on the " +
+        'review page, whatever they said in chat. It verifies that nothing changed since the preview, ' +
+        'removes the preview afterwards, and never overwrites a bundle.',
       inputSchema: {
         bundle_path: z.string().describe('The bundle path export_sessions returned.'),
       },
@@ -460,37 +463,21 @@ export function createServer(options: ServerOptions = {}): McpServer {
             'no delivery directory: set [export] dir in the config file to deliver bundles',
           );
         }
-        // Pressing Done on the review page is the user's confirmation: it's tied to the bundle
-        // digest, and any later toggle clears it. Without Done, clients that support elicitation
-        // get a confirmation form from the server. Either is an extra: the client's tool approval
-        // is the gate either way.
-        const manifest = readManifest(args.bundle_path);
-        const kept = reviewSummary(args.bundle_path, manifest);
-        if (!kept.done && server.server.getClientCapabilities()?.elicitation) {
-          const total = manifest.sessions.length;
-          if (kept.included.length === 0) {
-            return fail('export_failed', 'every session is unchecked; nothing to deliver');
-          }
-          const dropped = kept.excluded.length ? ` (${kept.excluded.length} unchecked)` : '';
-          const answer = await server.server.elicitInput({
-            mode: 'form',
-            message: `Deliver ${kept.included.length} of ${total} session(s)${dropped} from ${args.bundle_path} to ${config.export.dir}? A publisher may pick it up from there.`,
-            requestedSchema: {
-              type: 'object',
-              properties: {
-                deliver: { type: 'boolean', title: 'Deliver this bundle', default: false },
-              },
-              required: ['deliver'],
-            },
-          });
-          if (answer.action !== 'accept' || answer.content?.deliver !== true) {
-            const url = await reviewUrl(kept.bundle, []);
-            return fail(
-              'not_confirmed',
-              'the user did not confirm delivery; nothing was moved. Pressing Done on the review ' +
-                `page${url ? ` (${url})` : ''} also confirms it; then call deliver_bundle again`,
-            );
-          }
+        // Pressing Done on the review page is the user's confirmation, and the only one: it's
+        // tied to the bundle digest, and any later toggle clears it. The core refuses without it
+        // too; checking here lets the error carry the review link. A harness's own tool approval
+        // can't be the gate, because some run every tool without asking.
+        const kept = reviewSummary(args.bundle_path);
+        if (kept.included.length === 0) {
+          return fail('export_failed', 'every session is unchecked; nothing to deliver');
+        }
+        if (!kept.done) {
+          const url = await reviewUrl(kept.bundle, []);
+          return fail(
+            'not_confirmed',
+            "the user hasn't pressed Done on the review page; nothing was moved. Ask them to " +
+              `press Done there${url ? ` (${url})` : ''}, then call deliver_bundle again`,
+          );
         }
         const delivery = deliverReviewed(args.bundle_path, config.export.dir);
         return ok(deliveryText(delivery), delivery as unknown as Record<string, unknown>);

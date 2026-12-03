@@ -18,6 +18,7 @@ ai-chat-export <command> [options]
   | `unknown_command` | 2 | No such command |
   | `session_not_found` | 1 | No session has that ref, or the prefix is ambiguous |
   | `export_failed` | 1 | Export or delivery failed, for example a changed bundle |
+  | `not_confirmed` | 1 | `deliver` before Done was pressed on the review page |
   | `git_failed` | 1 | A git command failed during a change search |
 
 - **Config.** Every command except `version`, `help`, and `review` takes `--config PATH` or
@@ -108,8 +109,11 @@ ai-chat-export deliver BUNDLE_DIR
 ```
 
 It fails if the bundle changed after export, if no delivery folder is configured, or if every
-session was unchecked. It prints the delivered path, the new `bundle_digest`, and how many
-sessions were delivered and left out. See [Delivery](bundles.md#delivery).
+session was unchecked. It also refuses, with `not_confirmed`, until Done has been pressed on the
+bundle's review page, so run [`review`](#review) first.
+
+It prints the delivered path, the new `bundle_digest`, and how many sessions were delivered and
+left out. See [Delivery](bundles.md#delivery).
 
 ## stores
 

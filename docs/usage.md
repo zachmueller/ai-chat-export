@@ -21,7 +21,8 @@ browser. Nothing leaves the preview until you've reviewed it and told the agent 
    temp folder. It asks you first only when the search is ambiguous.
 4. **Review.** The agent gives you a link to a review page on your own machine
    (`http://127.0.0.1:<port>/b/<bundle>/`). Open each session, read it, and uncheck any that
-   shouldn't go out. Then press **Done** and tell the agent you're done.
+   shouldn't go out. Then press **Done** and tell the agent you're done. Nothing can be
+   delivered until you press it.
 5. **Confirm.** The agent repeats back which sessions you kept and which you dropped.
 6. **Deliver.** When you say go, the agent moves only the kept sessions into your delivery
    folder. Any separate process can pick them up from there. ai-chat-export never uploads
@@ -41,8 +42,9 @@ belong.
   and redactions the session has.
 - A title opens the exported HTML in a new tab, exactly as it will be delivered.
 - Your choices are saved as you click, so a reload or a closed tab loses nothing.
-- **Done** records that you've finished. Pressing it is your confirmation of the selection: the
-  agent can deliver without asking again. Changing any checkbox afterwards clears it.
+- **Done** records that you've finished. Pressing it is your confirmation of the selection, and
+  delivery is refused without it, whatever is said in chat. Changing any checkbox afterwards
+  clears it, so press it again.
 - The page works without JavaScript.
 
 The link works while the chat that exported the preview is open, because the server runs inside

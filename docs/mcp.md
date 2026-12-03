@@ -18,8 +18,9 @@ page is for checking what the agent is doing, and for anyone building on the ser
 | [`get_review`](#get_review) | What the user kept and dropped on the review page | read-only |
 | [`deliver_bundle`](#deliver_bundle) | Verify the preview, then move its kept sessions into the delivery folder | not read-only, not idempotent |
 
-It's safe to let your harness run the first four without asking. Keep approval on for
-`deliver_bundle`: it's the step that puts sessions where a publisher can see them.
+It's safe to let your harness run the first four without asking. `deliver_bundle` is the step
+that puts sessions where a publisher can see them, and it refuses until you've pressed Done on
+the review page, whether or not your harness asks before running it.
 
 Each result has `structuredContent` with the JSON described below, plus a short text table for
 clients that show the model text only.
@@ -112,10 +113,10 @@ Takes `bundle_path`. It checks the preview, then moves its kept sessions into th
 (see [Delivery](bundles.md#delivery)), and returns the `delivered` path, the new
 `bundle_digest`, and how many sessions were delivered and left out.
 
-**Confirmation.** If you pressed Done on the review page, that's the confirmation, and delivery
-goes ahead. If you didn't, and the client supports MCP elicitation, the server asks with a small
-form. Anything but an accept delivers nothing and returns a `not_confirmed` error pointing at the
-Done button. Without elicitation, the client's tool approval is the gate.
+**Confirmation.** Pressing Done on the review page is the confirmation, and the only one.
+Without it, `deliver_bundle` moves nothing and returns a `not_confirmed` error with the review
+link. Nothing you say in chat replaces it, and the server never asks with a form in the harness.
+Changing a checkbox after Done clears it, so press Done again.
 
 ## Errors
 
@@ -127,7 +128,7 @@ Errors come back as tool errors, with a code at the start of the message:
 | `session_not_found:` | No session has that ref, or the prefix is ambiguous |
 | `export_failed:` | Export or delivery failed, for example because the bundle changed after the preview |
 | `git_failed:` | A git command failed during a change search |
-| `not_confirmed:` | Delivery wasn't confirmed |
+| `not_confirmed:` | Delivery was asked for before you pressed Done on the review page |
 
 ## The `export-chats` prompt
 
@@ -145,9 +146,10 @@ The server sends these as its instructions, so the agent follows them without be
 - Export the strong and possible candidates as one preview. Ask first only when the search is
   ambiguous: several `likely_current` rows, or nothing above `time_only`.
 - Give you the review link, and say that redaction covers credentials only and that images can't
-  be scrubbed. Then wait until you say you're done.
+  be scrubbed. Ask you to press Done there, then wait until you say you're done.
 - Before delivering, call `get_review` and repeat the kept and dropped refs back to you. Deliver
   only after you explicitly say to go ahead.
+- If delivery is refused because Done wasn't pressed, give you the link again and wait.
 - Never paste transcript content into the chat beyond what the tools return.
 
 How well a harness follows them is up to the harness and its model.
@@ -166,7 +168,6 @@ the app. Kiro CLI runs its v3 engine for interactive chat and its v2 engine with
 | Gives the model the server's rules | yes | yes | no |
 | What the model sees of a result | `structuredContent` | the text only | `structuredContent` |
 | The agent knows its own session id | only from `CLAUDE_CODE_SESSION_ID` in its shell | yes, and it passes it as `session_id` | no |
-| Delivery form (elicitation) | advertised, but it came back unconfirmed | advertised | not advertised |
 
 - **`likely_current`** works in all three, because each client name is recognized. On Kiro's
   v3 engine the agent passes its own id, so exactly one row is flagged.
@@ -176,9 +177,6 @@ the app. Kiro CLI runs its v3 engine for interactive chat and its v2 engine with
 - **Text only.** On Kiro's v3 engine the model never sees fields that are only in
   `structuredContent`, such as `size_bytes` and `signals`. Everything the workflow needs,
   including the review link and the bundle path, is in the text as well.
-- **Delivery form.** Press Done on the review page, and delivery doesn't need the form in any
-  harness. When there's nobody to ask (`kiro-cli --no-interactive`), Kiro's v3 engine cancels
-  the form, and `deliver_bundle` returns `not_confirmed` without moving anything.
 - **Prompts.** Both Kiro engines ask the server for its prompts when they connect. Whether each
   app offers `export-chats` in a picker hasn't been checked.
 - **Kiro IDE** hasn't been checked yet.

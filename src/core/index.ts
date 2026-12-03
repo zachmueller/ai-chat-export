@@ -44,6 +44,7 @@ export { availableSources, defaultSources } from './sources/registry.js';
 export {
   markDone,
   readManifest,
+  NotConfirmedError,
   readReview,
   removeReview,
   REVIEW_FORMAT,

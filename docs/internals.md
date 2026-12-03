@@ -481,7 +481,7 @@ the row it replaces.
 | A loopback HTTP server in its own front end, inside the MCP process | A browser is the natural viewer, and only a server can take the user's choices back. The core stays free of networking. |
 | Review state in a dot-prefixed sidecar beside the bundle | The bundle and its digest stay exactly as previewed, and publishers already ignore dot-prefixed entries. |
 | Delivery verifies the whole preview, then writes only the kept files under a fresh digest | Every delivered byte is still what was previewed, and the result is a plain format 2 bundle. |
-| Done confirms delivery, and elicitation asks only without it | Done is a confirmation the user already gives, in a page the server controls, tied to the digest. Claude Code's VS Code extension returned the elicitation form unconfirmed. |
+| Done on the review page is the only delivery confirmation, enforced in the core for every front end. No form in the harness, and no reliance on the harness's tool approval. | Done is in a page the server controls, and it's tied to the digest. Kiro IDE ran every tool without asking, and Kiro CLI's v2 engine can't show a form, so neither could be the gate. The form also misled: in Kiro IDE, submitting it with its checkbox unticked counted as a refusal, and Claude Code's VS Code extension returned it unconfirmed too. |
 | Loopback bind, Host check, and Origin check, with no URL token | These stop other machines, DNS rebinding, and cross-site posts. A token would only add protection from other accounts on the same machine. |
 
 ### MCP server
@@ -490,7 +490,6 @@ the row it replaces.
 |---|---|
 | `bin.ts` checks the Node version before loading anything | Harnesses launch servers with their own `PATH`, and an older `node` would fail obscurely. |
 | Tool errors carry a code prefix (`invalid_request:`, …) | The agent can tell a bad request from a missing session without parsing prose. |
-| Elicitation only confirms delivery, never picks sessions | Delivery is the step that can't be undone. Picking happens on the review page. |
 
 ### Testing
 

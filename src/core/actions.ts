@@ -1,10 +1,9 @@
 // The operations the front ends expose, wired to a loaded config: the CLI and the MCP server
 // both call these, so they stay thin and behave the same.
-import { existsSync } from 'node:fs';
 import { availableSourcesFor, type Config } from './config.js';
 import { deliverBundle, exportSessions, type Delivery, type Preview } from './export.js';
 import { HtmlRenderer, type RenderOptions } from './render/html.js';
-import { readReview, removeReview, reviewPath } from './review.js';
+import { NotConfirmedError, readManifest, readReview, removeReview } from './review.js';
 import { BUILT_IN_RULES, scrub, Scrubber } from './scrub.js';
 import { changeContext, toChangeInfo } from './search/git.js';
 import { computeSignals, signalsJson } from './search/signals.js';
@@ -78,11 +77,24 @@ export function exportWithConfig(action: ExportAction, config: Config): Preview 
 /**
  * Delivers a previewed bundle with the user's review applied: sessions unchecked in review are
  * left out, and the review state is removed once the bundle is delivered.
+ *
+ * Done on the review page is the user's confirmation, and nothing is delivered without it. It's
+ * tied to the bundle digest, and any later change to the selection clears it. Every front end
+ * delivers through here, so none of them can skip it.
  */
 export function deliverReviewed(bundlePath: string, exportDir: string | undefined): Delivery {
-  // No review state means everything is kept; deliverBundle then does all the checking.
-  const exclude = existsSync(reviewPath(bundlePath)) ? readReview(bundlePath).excluded : [];
-  const delivery = deliverBundle(bundlePath, exportDir, { exclude });
+  // Pressing Done can't fix a missing delivery folder, so deliverBundle reports that first.
+  if (!exportDir) return deliverBundle(bundlePath, exportDir);
+  const manifest = readManifest(bundlePath);
+  const review = readReview(bundlePath, manifest);
+  // Nor an empty selection: the page disables Done then, and deliverBundle says why.
+  const empty = review.excluded.length >= manifest.sessions.length;
+  if (review.done_at === null && !empty) {
+    throw new NotConfirmedError(
+      "the user hasn't pressed Done on the review page; nothing was moved",
+    );
+  }
+  const delivery = deliverBundle(bundlePath, exportDir, { exclude: review.excluded });
   removeReview(bundlePath);
   return delivery;
 }

@@ -95,6 +95,7 @@ Because each session entry carries its file's hash, the one digest covers every 
   nothing changed after the preview
 - a delivery folder is configured
 - at least one session is still checked
+- the user pressed Done on the review page, and hasn't changed the selection since
 
 Then:
 

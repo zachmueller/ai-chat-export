@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run, type CliIO } from '../src/cli.js';
-import { VERSION } from '../src/core/index.js';
+import { markDone, VERSION } from '../src/core/index.js';
 import { fixture, tempDir } from './support/fixtures.js';
 
 async function cli(...argv: string[]): Promise<{ code: number; out: string; err: string }> {
@@ -346,6 +346,36 @@ describe('cli with a config file', () => {
     );
     expect(r.code).toBe(1);
     expect(JSON.parse(r.out).error.code).toBe('export_failed');
+  });
+
+  it('delivers only after Done was pressed on the review page', async () => {
+    write(
+      [
+        '[[store]]',
+        'name = "kiro-cli-v2"',
+        `root = "${join(home, 'kiro-cli')}"`,
+        '[export]',
+        `dir = "${join(home, 'outbox')}"`,
+      ].join('\n'),
+    );
+    const exported = await cli(
+      'export',
+      'kiro-cli-v2:3089cdb1',
+      '--config',
+      config,
+      '--out',
+      join(home, 'previews'),
+    );
+    const bundle = JSON.parse(exported.out).bundle as string;
+    const refused = await cli('deliver', bundle, '--config', config);
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.out).error.code).toBe('not_confirmed');
+    expect(JSON.parse(refused.out).error.message).toContain('ai-chat-export review');
+    expect(existsSync(join(home, 'outbox'))).toBe(false);
+    markDone(bundle);
+    const delivered = await cli('deliver', bundle, '--config', config);
+    expect(delivered.code).toBe(0);
+    expect(JSON.parse(delivered.out)).toMatchObject({ sessions: 1, excluded: 0 });
   });
 
   it('passes config warnings through, and never fails on a bad config', async () => {

@@ -62,13 +62,13 @@ export function previewText(p: Preview & { review_url: string | null }): string 
       } |`,
   );
   const review = p.review_url
-    ? `Review page: ${p.review_url}\nGive the user this link. There they read each session and uncheck any to leave out; every session starts checked.`
-    : `No review page is available. The files are in ${p.bundle}; ask the user which refs to drop.`;
+    ? `Review page: ${p.review_url}\nGive the user this link. There they read each session, uncheck any to leave out, and press Done; every session starts checked.`
+    : `No review page is available. The files are in ${p.bundle}; the user can serve the page themselves with: ai-chat-export review ${p.bundle}`;
   return (
     `${review}\n\nPreview bundle: ${p.bundle}\nDigest: ${p.bundle_digest}\n\n` +
     `| ref | title | prompts | images | redactions |\n|---|---|---|---|---|\n${rows.join('\n')}\n\n` +
     `Redaction covers credentials only. Images can't be scrubbed${p.total_images ? `, and this bundle has ${p.total_images}: check them` : ''}. ` +
-    `Wait until the user says they're done, then call get_review and repeat the kept and dropped refs before deliver_bundle.${warnings(p.warnings)}`
+    `Wait until the user says they're done, then call get_review and repeat the kept and dropped refs before deliver_bundle. deliver_bundle refuses until they have pressed Done on the review page.${warnings(p.warnings)}`
   );
 }
 
@@ -81,7 +81,7 @@ export function reviewText(
       : '- none';
   const status = r.done
     ? 'The user pressed Done on the review page.'
-    : 'The user has not pressed Done on the review page; confirm in chat that they have finished.';
+    : 'The user has not pressed Done on the review page. deliver_bundle refuses until they do: ask them to press Done there.';
   const nothing =
     r.included.length === 0 ? '\n\nEvery session is unchecked: there is nothing to deliver.' : '';
   return (

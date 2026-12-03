@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 
 async function connect(
-  options: { name?: string; elicit?: 'accept' | 'decline'; config?: Config; now?: Date } = {},
+  options: { name?: string; elicitation?: boolean; config?: Config; now?: Date } = {},
 ): Promise<{ client: Client; logs: string[]; asked: { count: number } }> {
   const logs: string[] = [];
   const asked = { count: 0 };
@@ -58,15 +58,13 @@ async function connect(
   });
   const client = new Client(
     { name: options.name ?? 'test-client', version: '1.0' },
-    { capabilities: options.elicit ? { elicitation: { form: {} } } : {} },
+    { capabilities: options.elicitation ? { elicitation: { form: {} } } : {} },
   );
-  if (options.elicit) {
-    const answer = options.elicit;
+  if (options.elicitation) {
+    // A client that would say yes to any form, to show the server never sends one.
     client.setRequestHandler(ElicitRequestSchema, async () => {
       asked.count += 1;
-      return answer === 'accept'
-        ? { action: 'accept', content: { deliver: true } }
-        : { action: 'decline' };
+      return { action: 'accept', content: { deliver: true } };
     });
   }
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -159,8 +157,8 @@ describe('mcp server', () => {
     expect(textOf(r)).toContain('Prompts:\n1. ');
   });
 
-  it('exports a preview, then delivers it after the user confirms', async () => {
-    const { client } = await connect({ elicit: 'accept' });
+  it('exports a preview, then delivers it once the user has pressed Done', async () => {
+    const { client } = await connect();
     const exported = await call(client, 'export_sessions', {
       refs: ['kiro-v3:2a05a1d7', 'kiro-cli-v2:3089cdb1'],
       label: 'Calc work',
@@ -173,6 +171,7 @@ describe('mcp server', () => {
     expect(textOf(exported)).toContain("Images can't be scrubbed");
     expect(exported.structuredContent?.review_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/b\//);
 
+    markDone(bundle);
     const delivered = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(delivered.isError).toBeFalsy();
     expect(delivered.structuredContent?.sessions).toBe(2);
@@ -231,32 +230,34 @@ describe('mcp server', () => {
     );
   });
 
-  it("doesn't ask to deliver a bundle with every session unchecked", async () => {
+  it('refuses to deliver a bundle with every session unchecked', async () => {
     const bundle = previewBundle(tempDir(), ['One']);
     setIncluded(bundle, readManifest(bundle).sessions[0]?.file as string, false);
-    const { client } = await connect({ elicit: 'accept' });
+    const { client } = await connect();
     const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(textOf(r)).toBe('export_failed: every session is unchecked; nothing to deliver');
     expect(existsSync(bundle)).toBe(true);
   });
 
-  it('moves nothing when the user declines in the confirmation', async () => {
-    const { client } = await connect({ elicit: 'decline' });
+  it('moves nothing until the user has pressed Done on the review page', async () => {
+    const { client } = await connect();
     const exported = await call(client, 'export_sessions', { refs: ['kiro-cli-v2:3089cdb1'] });
     const bundle = exported.structuredContent?.bundle as string;
     const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(r.isError).toBe(true);
     expect(textOf(r)).toMatch(/^not_confirmed:/);
-    expect(textOf(r)).toMatch(/Pressing Done on the review page \(http:\/\/127\.0\.0\.1:\d+\/b\//);
+    expect(textOf(r)).toMatch(/press Done there \(http:\/\/127\.0\.0\.1:\d+\/b\//);
     expect(existsSync(bundle)).toBe(true);
     expect(existsSync(outbox)).toBe(false);
   });
 
-  it('takes Done on the review page as the confirmation, without asking again', async () => {
-    // A client that advertises elicitation but never gets an accept back to the server.
-    const { client, asked } = await connect({ elicit: 'decline' });
+  it('takes only Done as the confirmation, and never asks in the harness', async () => {
+    const { client, asked } = await connect({ elicitation: true });
     const bundle = (await call(client, 'export_sessions', { refs: ['kiro-cli-v2:3089cdb1'] }))
       .structuredContent?.bundle as string;
+    const refused = await call(client, 'deliver_bundle', { bundle_path: bundle });
+    expect(textOf(refused)).toMatch(/^not_confirmed:/);
+    expect(existsSync(outbox)).toBe(false);
     markDone(bundle);
     const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(r.isError).toBeFalsy();
@@ -264,22 +265,14 @@ describe('mcp server', () => {
     expect(readdirSync(outbox)).toEqual([bundle.split('/').pop()]);
   });
 
-  it('asks again when a toggle after Done cleared it', async () => {
-    const { client, asked } = await connect({ elicit: 'decline' });
+  it('refuses again when a change after Done cleared it', async () => {
+    const { client } = await connect();
     const bundle = previewBundle(tempDir(), ['One', 'Two']);
     markDone(bundle);
     setIncluded(bundle, readManifest(bundle).sessions[0]?.file as string, false);
     const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(textOf(r)).toMatch(/^not_confirmed:/);
-    expect(asked.count).toBe(1);
     expect(existsSync(bundle)).toBe(true);
-  });
-
-  it('delivers without a confirmation when the client has no elicitation (its tool approval is the gate)', async () => {
-    const { client } = await connect();
-    const bundle = (await call(client, 'export_sessions', { refs: ['kiro-cli-v2:3089cdb1'] }))
-      .structuredContent?.bundle as string;
-    expect((await call(client, 'deliver_bundle', { bundle_path: bundle })).isError).toBeFalsy();
   });
 
   it('returns tool errors the agent can act on', async () => {

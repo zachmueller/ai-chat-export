@@ -17,6 +17,7 @@ import {
   HtmlRenderer,
   htmlProblems,
   iterToolUses,
+  NotConfirmedError,
   SearchError,
   sessionOutline,
   SessionNotFound,
@@ -64,7 +65,8 @@ Commands:
   review BUNDLE_DIR      serve the bundle's review page on 127.0.0.1 until interrupted;
                          prints {"url"} first. Unchecked sessions are left out on delivery.
       --port N             port to listen on (default: any free port)
-  deliver BUNDLE_DIR     verify a reviewed preview and move the kept sessions into [export] dir
+  deliver BUNDLE_DIR     verify a reviewed preview and move the kept sessions into [export] dir;
+                         refused until Done is pressed on the review page
   mcp                    run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 logs the client
                          name and version to stderr; CHAT_EXPORT_LOG_CLIENT=/path appends them to
                          that file)
@@ -172,6 +174,14 @@ export async function run(argv: readonly string[], io: CliIO = defaultIO): Promi
     }
     if (e instanceof SessionNotFound) {
       error(io, 'session_not_found', e.message);
+      return 1;
+    }
+    if (e instanceof NotConfirmedError) {
+      error(
+        io,
+        'not_confirmed',
+        `${e.message}. Run 'ai-chat-export review BUNDLE_DIR', open the link, and press Done`,
+      );
       return 1;
     }
     if (e instanceof ExportError) {
