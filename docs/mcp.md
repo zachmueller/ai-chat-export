@@ -3,7 +3,8 @@
 `ai-chat-export mcp` is a local MCP server on stdio. Your harness launches it (see
 [Setup](setup.md)), and it stops when the harness closes the connection. It makes no network
 connections. The one thing it listens on is the [review page](usage.md#the-review-page), on
-`127.0.0.1`, started the first time a tool needs it and closed with the connection.
+`127.0.0.1`, started the first time a tool needs it and closed with the connection. It uses the
+[configured port](configuration.md#review-page) if there is one, and a free port otherwise.
 
 You don't normally call these tools yourself: your agent does, following the server's rules. This
 page is for checking what the agent is doing, and for anyone building on the server.
@@ -96,7 +97,9 @@ prompt with no text. See [Outline](search.md#outline).
 It returns `bundle`, `manifest`, `bundle_digest`, `kind` (`change` or `adhoc`), `review_url`,
 the totals of redactions and images, `warnings`, and per session its `ref`, `file`, a `file_url`,
 its size, prompts, images, and redactions per rule. `review_url` is null, with a warning, if the
-review page couldn't start.
+review page couldn't start. If the configured port was taken and the page started on another
+one, `warnings` says so, naming both ports, in `export_sessions` and `get_review` results and in
+`deliver_bundle`'s `not_confirmed` message.
 
 It doesn't open a browser. The agent gives you the link.
 

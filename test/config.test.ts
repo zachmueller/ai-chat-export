@@ -324,6 +324,27 @@ describe('settings', () => {
       'export.dir must be a path; ignored',
     ]);
   });
+
+  it('reads the review port, and warns about anything but a whole number from 1024 to 65535', () => {
+    expect(fromDocument({}, { env }).review).toEqual({});
+    for (const port of [1024, 8377, 65535]) {
+      const c = fromDocument({ review: { port } }, { env });
+      expect(c.warnings).toEqual([]);
+      expect(c.review).toEqual({ port });
+    }
+    const bad = 'review.port must be a whole number from 1024 to 65535; using a free port';
+    for (const port of [0, 80, 1023, 65536, 8377.5, '8377', true]) {
+      const c = fromDocument({ review: { port } }, { env });
+      expect(c.review).toEqual({});
+      expect(c.warnings).toEqual([bad]);
+    }
+    expect(fromDocument({ review: 8377 }, { env }).warnings).toEqual([
+      '[review] must be a table; ignored',
+    ]);
+    const extra = fromDocument({ review: { port: 8377, host: '0.0.0.0' } }, { env });
+    expect(extra.review).toEqual({ port: 8377 });
+    expect(extra.warnings).toEqual(["unknown config key 'review.host' is ignored"]);
+  });
 });
 
 describe('scrub patterns', () => {

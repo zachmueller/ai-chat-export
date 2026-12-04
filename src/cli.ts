@@ -75,7 +75,7 @@ Commands:
   version                print the version as JSON
   help                   show this help
 
-Every command except version and help takes --config PATH, or --project DIR to use that
+Every command except version, help, and review takes --config PATH, or --project DIR to use that
 project's own config at ~/.config/ai-chat-export/projects/<project key>/config.toml (the key is
 the absolute path with / replaced by -). Otherwise: $CHAT_EXPORT_CONFIG, then
 ~/.config/ai-chat-export/config.toml. The file is optional.
@@ -274,6 +274,7 @@ function storesReport(config: Config) {
       default_limit: config.search.defaultLimit,
     },
     export: { dir: config.export.dir ?? null },
+    review: { port: config.review.port ?? null },
     scrub_patterns: config.scrub.patterns.map((p) => p.name),
   };
 }

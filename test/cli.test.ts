@@ -295,6 +295,16 @@ describe('cli with a config file', () => {
     r = JSON.parse((await cli('stores', '--project', project)).out);
     expect(r.config.file).toBe(file);
     expect(r.export.dir).toBe(join(home, 'outbox'));
+    expect(r.review).toEqual({ port: null });
+    writeFileSync(file, '[review]\nport = 8377\n');
+    r = JSON.parse((await cli('stores', '--project', project)).out);
+    expect(r.review).toEqual({ port: 8377 });
+    writeFileSync(file, '[review]\nport = 80\n');
+    r = JSON.parse((await cli('stores', '--project', project)).out);
+    expect(r.review).toEqual({ port: null });
+    expect(r.config.warnings).toEqual([
+      'review.port must be a whole number from 1024 to 65535; using a free port',
+    ]);
   });
 
   it('exports from configured stores with the configured scrub patterns', async () => {

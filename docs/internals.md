@@ -285,8 +285,9 @@ stores ─▶ SessionSummary index (cheap) ─▶ filter: store, repo, time wind
 ## Review server
 
 `src/review/server.ts` is a front end like the CLI and MCP. The MCP server starts it on the
-first `export_sessions` or `get_review` call, on a free port, and closes it when the MCP
-connection closes. `ai-chat-export review` runs one in the foreground. The guards are listed in
+first `export_sessions` or `get_review` call, on `[review] port` or else a free port, and closes
+it when the MCP connection closes. If the configured port is taken it falls back to a free one
+(`fallback`), and `ReviewServer.requestedPort` lets each tool result say so. `ai-chat-export review` runs one in the foreground. The guards are listed in
 [Privacy and security](privacy.md#the-review-page).
 
 - It serves only bundles registered by its own process, by name, under `/b/<bundle name>/`, and
@@ -490,6 +491,7 @@ the row it replaces.
 | Delivery verifies the whole preview, then writes only the kept files under a fresh digest | Every delivered byte is still what was previewed, and the result is a plain format 2 bundle. |
 | Done on the review page is the only delivery confirmation, enforced in the core for every front end. No form in the harness, and no reliance on the harness's tool approval. | Done is in a page the server controls, and it's tied to the digest. Kiro IDE ran every tool without asking, and Kiro CLI's v2 engine can't show a form, so neither could be the gate. The form also misled: in Kiro IDE, submitting it with its checkbox unticked counted as a refusal, and Claude Code's VS Code extension returned it unconfirmed too. |
 | Loopback bind, Host check, and Origin check, with no URL token | These stop other machines, DNS rebinding, and cross-site posts. A token would only add protection from other accounts on the same machine. |
+| An optional fixed review port (`[review] port`), falling back to a free port with a warning when it's taken. No setting for other bind addresses or host names. | Over plain SSH a port must be known in advance to be forwarded. Two sessions in one project share a config, so failing on a taken port would take the review page away. The Host check stays tied to the bound port, so the forward must keep the number. |
 
 ### MCP server
 

@@ -5,6 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { createServer as createTcpServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -293,6 +294,76 @@ describe('mcp server', () => {
     );
     const bad = await client.callTool({ name: 'find_sessions', arguments: { limit: 99 } });
     expect(bad.isError).toBe(true);
+  });
+});
+
+/** A server that starts its own review page, as in a harness, on the configured port. */
+async function connectWithPort(port: number) {
+  const logs: string[] = [];
+  const server = createServer({
+    config: { ...config, review: { port } },
+    now: () => utc('2026-11-27T09:00:00Z'),
+    log: (l) => logs.push(l),
+  });
+  const client = new Client({ name: 'test-client', version: '1.0' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  return { client, logs };
+}
+
+/** Holds a port on 127.0.0.1 until closed; port 0 picks a free one. */
+async function holdPort(port = 0) {
+  const blocker = createTcpServer();
+  await new Promise<void>((ready) => blocker.listen(port, '127.0.0.1', ready));
+  return {
+    port: (blocker.address() as { port: number }).port,
+    close: () => new Promise<void>((done) => blocker.close(() => done())),
+  };
+}
+
+describe('configured review port', () => {
+  it('serves the review page on [review] port', async () => {
+    const free = await holdPort();
+    await free.close();
+    const { client } = await connectWithPort(free.port);
+    try {
+      const r = await call(client, 'export_sessions', { refs: ['kiro-cli-v2:3089cdb1'] });
+      const url = r.structuredContent?.review_url as string;
+      expect(url.startsWith(`http://127.0.0.1:${free.port}/b/`)).toBe(true);
+      expect(r.structuredContent?.warnings).toEqual([]);
+      expect((await fetch(url)).status).toBe(200);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('falls back to a free port when it is taken, and says so in every result with a link', async () => {
+    const held = await holdPort();
+    const { client, logs } = await connectWithPort(held.port);
+    try {
+      const exported = await call(client, 'export_sessions', { refs: ['kiro-cli-v2:3089cdb1'] });
+      const url = new URL(exported.structuredContent?.review_url as string);
+      expect(url.port).not.toBe(String(held.port));
+      expect((await fetch(url)).status).toBe(200);
+      const note =
+        `the review page's configured port ${held.port} is in use, so it's on port ${url.port} ` +
+        `instead; a forward of port ${held.port} won't reach it`;
+      expect(exported.structuredContent?.warnings).toEqual([note]);
+      expect(textOf(exported)).toContain(note);
+      expect(logs).toContain(
+        `ai-chat-export: review page port ${held.port} is in use; serving on port ${url.port} instead`,
+      );
+
+      const bundle = exported.structuredContent?.bundle as string;
+      const review = await call(client, 'get_review', { bundle_path: bundle });
+      expect(review.structuredContent?.warnings).toEqual([note]);
+      const refused = await call(client, 'deliver_bundle', { bundle_path: bundle });
+      expect(textOf(refused)).toMatch(/^not_confirmed:/);
+      expect(textOf(refused)).toContain(`Note: ${note}`);
+    } finally {
+      await client.close();
+      await held.close();
+    }
   });
 });
 

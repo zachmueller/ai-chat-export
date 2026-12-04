@@ -97,8 +97,10 @@ ai-chat-export review BUNDLE_DIR [--port N]
 ```
 
 It prints `{"url": "http://127.0.0.1:…/b/<bundle>/", "bundle": "…"}` first. `--port` picks the
-port; by default any free one is used. Your choices are saved beside the bundle, so you can stop
-and restart it. See [The review page](usage.md#the-review-page).
+port; by default any free one is used. If that port is taken, it fails rather than picking
+another. It doesn't read the config, so `[review] port` doesn't apply. Your choices are saved
+beside the bundle, so you can stop and restart it. See
+[The review page](usage.md#the-review-page).
 
 ## deliver
 
@@ -118,7 +120,8 @@ left out. See [Delivery](bundles.md#delivery).
 ## stores
 
 The resolved stores, where each came from (`default` or `config`), whether each is `ok`,
-`missing`, or `disabled`, the search and delivery settings, and any config warnings.
+`missing`, or `disabled`, the search, delivery, and review page settings, and any config
+warnings.
 `config.path` is the file it looked for, and `config.file` the one it read.
 
 ```text

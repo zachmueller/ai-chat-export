@@ -2,6 +2,7 @@
 // that keep other sites and other paths out.
 import { rmSync } from 'node:fs';
 import { request } from 'node:http';
+import { createServer as createTcpServer, type Server } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readManifest, readReview, reviewSummary } from '../src/core/index.js';
 import { startReviewServer, type ReviewServer } from '../src/review/server.js';
@@ -165,5 +166,70 @@ describe('review server', () => {
     const server = await startReviewServer({ log: () => {} });
     servers.push(server);
     expect(() => server.register(tempDir())).toThrow(/no readable manifest.json/);
+  });
+});
+
+/** Holds a port on 127.0.0.1, as another process would. */
+async function holdPort(port = 0): Promise<{ port: number; close: () => Promise<void> }> {
+  const blocker: Server = createTcpServer();
+  await new Promise<void>((ready) => blocker.listen(port, '127.0.0.1', ready));
+  return {
+    port: (blocker.address() as { port: number }).port,
+    close: () => new Promise((done) => blocker.close(() => done())),
+  };
+}
+
+/** A port that was free a moment ago. */
+async function freePort(): Promise<number> {
+  const held = await holdPort();
+  await held.close();
+  return held.port;
+}
+
+describe('review server port', () => {
+  it('listens on the port asked for', async () => {
+    const port = await freePort();
+    const server = await startReviewServer({ port, log: () => {} });
+    servers.push(server);
+    expect(server.port).toBe(port);
+    expect(server.origin).toBe(`http://127.0.0.1:${port}`);
+    expect(server.requestedPort).toBeUndefined();
+  });
+
+  it('fails when the port is taken and fallback is off, as `review --port` does', async () => {
+    const held = await holdPort();
+    try {
+      await expect(startReviewServer({ port: held.port, log: () => {} })).rejects.toMatchObject({
+        code: 'EADDRINUSE',
+      });
+    } finally {
+      await held.close();
+    }
+  });
+
+  it('falls back to a free port when asked, says so, and keeps the Host check on the real port', async () => {
+    const held = await holdPort();
+    const logs: string[] = [];
+    try {
+      const server = await startReviewServer({
+        port: held.port,
+        fallback: true,
+        log: (l) => logs.push(l),
+      });
+      servers.push(server);
+      expect(server.port).not.toBe(held.port);
+      expect(server.requestedPort).toBe(held.port);
+      expect(server.origin).toBe(`http://127.0.0.1:${server.port}`);
+      expect(logs).toEqual([
+        `ai-chat-export: review page port ${held.port} is in use; serving on port ${server.port} instead`,
+      ]);
+      const url = server.register(previewBundle(tempDir(), ['One']));
+      expect((await send(url)).status).toBe(200);
+      // A forward of the configured port can't be made to reach the fallback.
+      const forwarded = await send(url, { headers: { Host: `127.0.0.1:${held.port}` } });
+      expect(forwarded.status).toBe(403);
+    } finally {
+      await held.close();
+    }
   });
 });

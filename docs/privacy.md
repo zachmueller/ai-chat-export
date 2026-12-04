@@ -90,3 +90,8 @@ The review page server binds `127.0.0.1` only, and makes no outbound requests.
 There's no secret token in the URL. Anything running as your user can already read the bundle on
 disk. Other user accounts on the same machine can reach `127.0.0.1`, so they could view the page
 while it runs. That's accepted for a single-user workstation.
+
+A [configured port](configuration.md#review-page) doesn't change any of these guards. It is
+predictable, though: on a machine with other users, someone else's process could take it first.
+The server then starts on a free port instead and says so, and the link the agent gives is still
+its own page. Follow that link each time, not a saved one.

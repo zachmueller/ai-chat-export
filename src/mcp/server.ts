@@ -22,7 +22,7 @@ import {
   type Config,
   type FindRequest,
 } from '../core/index.js';
-import { lazyReviewServer, type LazyReviewServer } from '../review/server.js';
+import { lazyReviewServer, type LazyReviewServer, type ReviewServer } from '../review/server.js';
 import { formatForClient } from './clients.js';
 import { deliveryText, findText, outlineText, previewText, reviewText } from './text.js';
 
@@ -105,15 +105,33 @@ function guard(fn: () => CallToolResult | Promise<CallToolResult>): Promise<Call
   })();
 }
 
+/** The warning when the configured review port was taken (docs/configuration.md "Review page"). */
+function fellBack(server: ReviewServer): string {
+  return (
+    `the review page's configured port ${server.requestedPort} is in use, so it's on port ` +
+    `${server.port} instead; a forward of port ${server.requestedPort} won't reach it`
+  );
+}
+
 export function createServer(options: ServerOptions = {}): McpServer {
   const config =
     options.config ?? loadConfig(options.configPath ? { path: options.configPath } : {});
   const now = options.now ?? (() => new Date());
   const log = options.log ?? ((line: string) => process.stderr.write(`${line}\n`));
-  const review = options.review ?? lazyReviewServer({ log });
+  const review =
+    options.review ??
+    lazyReviewServer({
+      log,
+      fallback: true,
+      ...(config.review.port !== undefined ? { port: config.review.port } : {}),
+    });
   const reviewUrl = async (bundle: string, warnings: string[]): Promise<string | null> => {
     try {
-      return (await review.get()).register(bundle);
+      const server = await review.get();
+      const url = server.register(bundle);
+      // Every result with a link says so: the user may have forwarded the configured port.
+      if (server.requestedPort !== undefined) warnings.push(fellBack(server));
+      return url;
     } catch (e) {
       if (e instanceof ExportError) throw e;
       warnings.push(
@@ -472,11 +490,13 @@ export function createServer(options: ServerOptions = {}): McpServer {
           return fail('export_failed', 'every session is unchecked; nothing to deliver');
         }
         if (!kept.done) {
-          const url = await reviewUrl(kept.bundle, []);
+          const notes: string[] = [];
+          const url = await reviewUrl(kept.bundle, notes);
           return fail(
             'not_confirmed',
             "the user hasn't pressed Done on the review page; nothing was moved. Ask them to " +
-              `press Done there${url ? ` (${url})` : ''}, then call deliver_bundle again`,
+              `press Done there${url ? ` (${url})` : ''}, then call deliver_bundle again` +
+              notes.map((n) => `. Note: ${n}`).join(''),
           );
         }
         const delivery = deliverReviewed(args.bundle_path, config.export.dir);

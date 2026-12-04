@@ -49,7 +49,44 @@ belong.
 
 The link works while the chat that exported the preview is open, because the server runs inside
 that chat's MCP server. If the link stops working, ask the agent for the review again: it serves
-the preview again at a new link, and your choices are still there.
+the preview again, at a new link unless the port is [set in the config](#on-a-remote-machine),
+and your choices are still there.
+
+### On a remote machine
+
+When the harness runs on another machine, for example a Linux host you reach over SSH, the
+review page listens on `127.0.0.1` there. To open it in your own browser, forward its port:
+
+1. Set the port in the project's config on the remote machine:
+
+   ```toml
+   [review]
+   port = 8377
+   ```
+
+   Start a new harness session afterwards, since the config is read at start.
+2. Connect with the port forwarded, keeping the same number on both ends:
+
+   ```bash
+   ssh -L 8377:127.0.0.1:8377 <host>
+   ```
+
+   The page accepts only requests addressed to its own port, so a forward to another local
+   port (`-L 9000:127.0.0.1:8377`) is refused.
+3. Open the link the agent gives you.
+
+Things to know:
+
+- **Follow the link the agent gives each time,** not a saved one. If the configured port is
+  taken, for example by a second harness session in the same project, the page starts on
+  another port and the agent's result says so. Your forward of the configured port then won't
+  reach it.
+- **On a machine with other users,** someone else's process could take the port first. You'd
+  then get the fallback warning, and the link the agent gives is still your own page.
+- **`file_url` and "open the files directly"** point at the remote machine's disk, so they don't
+  open in your browser. Use the review page.
+- **An IDE's remote session** may forward ports itself. That hasn't been tested with the review
+  page.
 
 ## What an export looks like
 

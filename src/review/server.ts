@@ -34,6 +34,9 @@ const ROUTE = /^\/b\/([A-Za-z0-9_-]+)\/(?:([A-Za-z0-9_-]+\.html)|(toggle|done))?
 export interface ReviewServer {
   /** `http://127.0.0.1:<port>` */
   readonly origin: string;
+  readonly port: number;
+  /** The port asked for, set only when it was in use and the server fell back to a free one. */
+  readonly requestedPort?: number;
   /** Starts serving a bundle and returns its review page URL. Throws `ExportError` if it isn't one. */
   register(bundleDir: string): string;
   close(): Promise<void>;
@@ -42,6 +45,11 @@ export interface ReviewServer {
 export interface ReviewServerOptions {
   /** 0 (default) picks a free port. */
   port?: number;
+  /**
+   * If `port` is in use, listen on a free port instead of failing, and set `requestedPort`. The
+   * MCP server uses it for the configured port; `ai-chat-export review --port` doesn't.
+   */
+  fallback?: boolean;
   log?: (line: string) => void;
 }
 
@@ -204,18 +212,36 @@ export async function startReviewServer(options: ReviewServerOptions = {}): Prom
       else res.destroy();
     });
   });
-  await new Promise<void>((ready, fail) => {
-    server.once('error', fail);
-    server.listen(options.port ?? 0, REVIEW_HOST, () => {
-      server.off('error', fail);
-      ready();
+  const listen = (on: number) =>
+    new Promise<void>((ready, fail) => {
+      server.once('error', fail);
+      server.listen(on, REVIEW_HOST, () => {
+        server.off('error', fail);
+        ready();
+      });
     });
-  });
+  const wanted = options.port ?? 0;
+  let requestedPort: number | undefined;
+  try {
+    await listen(wanted);
+  } catch (e) {
+    const inUse = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
+    if (!(options.fallback && inUse && wanted !== 0)) throw e;
+    await listen(0);
+    requestedPort = wanted;
+  }
+  // The Host check reads this, so it always names the port actually bound.
   port = (server.address() as AddressInfo).port;
   const origin = `http://${REVIEW_HOST}:${port}`;
+  if (requestedPort !== undefined)
+    log(
+      `ai-chat-export: review page port ${requestedPort} is in use; serving on port ${port} instead`,
+    );
 
   return {
     origin,
+    port,
+    ...(requestedPort !== undefined ? { requestedPort } : {}),
     register(bundleDir: string): string {
       const dir = resolve(bundleDir);
       const name = basename(dir);

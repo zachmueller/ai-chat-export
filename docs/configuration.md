@@ -58,6 +58,9 @@ default_limit = 15                   # rows returned when no limit is given
 [export]
 dir = "~/chat-exports/outbox"        # where delivery puts reviewed bundles
 
+[review]
+port = 8377                          # the review page's port (default: a free one)
+
 [scrub]
 patterns = [                         # extra redaction rules
   { name = "internal-token", regex = "itk_[A-Za-z0-9]{32}" },
@@ -120,6 +123,23 @@ a separate publishing process to pick up. `~` is expanded.
 
 See [Bundle format](bundles.md) for what a publisher finds there.
 
+## Review page
+
+| Key | Default | Meaning |
+|---|---|---|
+| `port` | none | The port the MCP server's review page listens on. A whole number from 1024 to 65535. Without it, a free port is picked each time the page starts. |
+
+Set it when the harness runs on a remote machine, so you can forward the port in advance. See
+[On a remote machine](usage.md#on-a-remote-machine).
+
+- **If the port is taken,** for example by a second harness session in the same project, the
+  review page starts on a free port instead. The tool results that carry the link say so in
+  `warnings`, naming both ports, and so does a line on stderr.
+- **The page still binds `127.0.0.1` only,** and still accepts only `Host: 127.0.0.1:<port>` or
+  `localhost:<port>`. There's no setting for other addresses or host names.
+- **`ai-chat-export review` doesn't read it.** It takes `--port`, and fails if that port is
+  taken.
+
 ## Scrub patterns
 
 `[scrub] patterns` adds redaction rules on top of the [built-in ones](privacy.md#scrubbing), for
@@ -145,6 +165,7 @@ A bad config never stops the tool. Every problem becomes a warning, and the rest
 still applies:
 
 - unknown keys, bad format names, and duplicate store names
+- a setting out of range, such as a `review.port` below 1024 (the default applies)
 - patterns that are rejected
 - a `--config` file that doesn't exist, or a file that isn't valid TOML (the defaults apply)
 

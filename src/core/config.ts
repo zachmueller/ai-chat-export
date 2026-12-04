@@ -51,6 +51,8 @@ export interface Config {
   stores: StoreSpec[];
   search: SearchSettings;
   export: { dir?: string };
+  /** `port`: the review page's port. Unset means a free port picked at start. */
+  review: { port?: number };
   scrub: { patterns: ScrubRule[] };
   warnings: string[];
 }
@@ -159,7 +161,7 @@ export function fromDocument(
   const env = context.env ?? process.env;
   const warnings = context.warnings ?? [];
   const warn = (msg: string) => warnings.push(msg);
-  unknownKeys(doc, ['auto_discover', 'store', 'search', 'export', 'scrub'], '', warn);
+  unknownKeys(doc, ['auto_discover', 'store', 'search', 'export', 'review', 'scrub'], '', warn);
 
   let autoDiscover = true;
   if ('auto_discover' in doc) {
@@ -191,6 +193,7 @@ export function fromDocument(
     stores: [...byName.values()],
     search: searchSettings(doc.search, warn),
     export: exportSettings(doc.export, env, warn),
+    review: reviewSettings(doc.review, warn),
     scrub: { patterns: scrubPatterns(doc.scrub, warn) },
     warnings,
   };
@@ -347,6 +350,29 @@ function exportSettings(raw: unknown, env: NodeJS.ProcessEnv, warn: (m: string) 
   if (raw.dir !== undefined) {
     if (typeof raw.dir === 'string' && raw.dir.trim() !== '') out.dir = expandHome(raw.dir, env);
     else warn('export.dir must be a path; ignored');
+  }
+  return out;
+}
+
+/** Below 1024 is reserved for system services on most hosts. */
+export const REVIEW_PORT_MIN = 1024;
+
+function reviewSettings(raw: unknown, warn: (m: string) => void) {
+  const out: { port?: number } = {};
+  if (raw === undefined) return out;
+  if (!isObject(raw)) {
+    warn('[review] must be a table; ignored');
+    return out;
+  }
+  unknownKeys(raw, ['port'], 'review.', warn);
+  if (raw.port !== undefined) {
+    const n = raw.port;
+    if (typeof n === 'number' && Number.isInteger(n) && n >= REVIEW_PORT_MIN && n <= 65535)
+      out.port = n;
+    else
+      warn(
+        `review.port must be a whole number from ${REVIEW_PORT_MIN} to 65535; using a free port`,
+      );
   }
   return out;
 }
