@@ -102,7 +102,16 @@ Tool results carry two more:
   - `origin`, on task notifications.
   - `sourceToolAssistantUUID`, on tool results.
   - `toolUseResult`, the structured tool output. For the Agent tool it has `agentId`, `isAsync`,
-    and `status`.
+    and `status`. For `AskUserQuestion` and `ExitPlanMode`, see rule 10. On a refused call it is
+    a string (`"User rejected tool use"`, or `"Error: "` and the result text).
+  - `permissionDecision`, on the result of a call that went through a permission prompt:
+    `{decision, source, grantScope?, reasonCode}`. `decision: "accept"` with `source:
+    "user_temporary"` is the human allowing it once; `decision: "reject"` with `source:
+    "user_reject"` is the human refusing it. `source: "config"` and `"user_permanent"` (a saved
+    rule) mean no one was asked.
+  - `toolDenialKind` on a refused call: `user-rejected` (the human), or `automode-blocked`,
+    `automode-unavailable`, `permission-rule` (automatic, unless `permissionDecision` says the
+    human rejected it). `toolDenialBeforeRun: true` when it was refused before running.
   - `isCompactSummary: true`, with `isVisibleInTranscriptOnly`, marks the continuation summary
     after a compaction.
 - **`tool_result.content`** is a string or an array of `text`, `image`, and `tool_reference`
@@ -213,11 +222,45 @@ Tool results carry two more:
    - A malformed line is skipped.
    - A missing parent or a cycle ends the walk at that point.
    - Unknown record types, block types, and fields are ignored.
+10. **Human decisions** (`claude-decisions.ts`; observed in 2.1.317 to 2.1.336, CLI and VS Code).
+    - **`AskUserQuestion`** becomes an `ask` block in place of the tool call.
+      - Input: `{questions: [{question, header, multiSelect, options: [{label, description,
+        preview?}]}]}`, with 1 to 4 questions of 2 to 4 options.
+      - Answers come from the result record's `toolUseResult: {questions, answers,
+        annotations?}`. `answers` maps the full question text to a string.
+      - A multi-select answer is the chosen labels joined by `, `. Text the human typed instead of
+        picking is the value itself, with no marker: it is whatever matches no label. Labels and
+        typed text are also joined by `, `, on single-select questions too. Matching takes runs
+        of `, `-separated pieces, longest label first, so a label containing `, ` stays whole.
+      - `annotations[<question text>]` can carry `preview` (the chosen option's preview) and
+        `notes` (declared by the tool; not observed).
+      - **Never parse the `tool_result` string for answers.** It is `Your questions have been
+        answered: "<q>"="<a>", ... You can now continue with these answers in mind.`, or `The
+        user answered: ...` when an answer has typed text, with the text embedded unescaped and
+        previews appended.
+      - Refused (the human dismissed the picker) gives `dismissed`; no result gives
+        `unanswered`.
+    - **`ExitPlanMode`** becomes a `plan` block. Input `{plan, planFilePath}` (once `{}`).
+      - Approved: `toolUseResult: {plan, filePath, isAgent}`. Its `plan` is what the human
+        approved, edits included, so it wins over the input's.
+      - Rejected: a refused call. A typed reason is the tail of the result text after `The user
+        provided the following reason for the rejection:` (two spaces follow).
+    - **A refused call** is the human's when `toolDenialKind` is `user-rejected`, or
+      `permissionDecision` is `{decision: "reject", source: "user_reject"}`, or, on a record with
+      neither field, when the result text starts `The user doesn't want to proceed with this tool
+      use.` It sets `ToolUse.approval` to `reject`, and the typed reason, if any, to
+      `approvalReason`.
+    - A result whose text includes `this call was stopped while running` was interrupted, not
+      refused, so it is left alone.
+    - The `[Request interrupted by user for tool use]` marker that follows a refusal shown this
+      way is dropped. A plain `[Request interrupted by user]` stays.
+    - Any other shape (no `questions` array, no `answers` map, an error that isn't a refusal)
+      stays an ordinary tool call.
 
-## Kiro (observed November 2026)
+## Kiro (observed November and December 2026)
 
-Observed with Kiro IDE (up to 1.5.49) and `kiro-cli` 3.6.2 to 3.8.1, in a scratch repo. Kiro has two on-disk formats,
-split by **agent engine, not by app**:
+Observed with Kiro IDE (up to 1.6.42) and `kiro-cli` 3.6.2 to 3.8.2, in a scratch repo. Kiro has
+two on-disk formats, split by **agent engine, not by app**:
 
 | Format | Written by | Store |
 |---|---|---|
@@ -269,12 +312,12 @@ split by **agent engine, not by app**:
 
 | Type | Use |
 |---|---|
-| `user` | Keep. `content` (string), `documents`, `images`. A user turn. `images` is a list of `{data, mimeType}` with base64 `data` (a pasted 450 KB PNG was 600 KB of base64). `_meta.kiro.userMessageTag` matches the next `turn_start`. |
+| `user` | Keep. `content` (string), `documents`, `images`. A user turn. `images` is a list of `{data, mimeType}` with base64 `data` (a pasted 450 KB PNG was 600 KB of base64). `_meta.kiro.userMessageTag` matches the next `turn_start`. **A row with `_meta.kiro.syntheticUserMessageReason`** (`fallback-continuation`, content "The previous response was interrupted. Continue from the recorded response; do not repeat completed work.") is Kiro resuming an interrupted response, not the human: it becomes an `interrupted` notice and gets no prompt number. |
 | `assistant` | Keep. `operationType: "Say"` is visible text. `operationType: "Reasoning"` has placeholder content (`"..."`) plus a signature, so it becomes an empty thinking block. Several `Say` records in one turn are one assistant message. |
 | `tool_call` | Keep. `toolCallId`, `toolName`, `args` (an object), `title` ("Run Command", "Replace in File"), `status` (`pending` when written). MCP tools are wrapped: see [MCP tools](#mcp-tools-in-kiro-v3). |
-| `tool_result` | Keep. `toolCallId`, `content` (string), `success`, `status` (`completed`, `approved`, `failed`), `kind` (`execute`, `read`, `edit`), and `filePath` on `edit` results. Pair it with its call by `toolCallId`. A shell command with a non-zero exit is `status: failed`, `success: false`, and renders as an error. |
-| `pending_interaction`, `interaction_resolved` | Keep as a badge on the tool call. They're tool-approval prompts and answers. Their `toolCallId` is sometimes prefixed (`run_command_<id>`), so match on `modelToolUseId` when present and strip the prefix otherwise. `selectedOption` (`accept`, ...) shows whether the call was allowed. **Approvals for a subagent's tool calls are written here in the parent log, not in the subagent's file**, so matching runs across both. A `toolCallId` of `turn_approval_<...>` with `question: "Review changes"` and options `accept` / `reject` is an approval of the turn's file edits as a whole, tied to no single call. It renders as an `approval` notice in the loop ("Changes accepted"). |
-| `sub_agent_start`, `sub_agent_complete` | Keep. A subagent (see the parsing rules). `start` has `subSessionId`, `subAgentName` (e.g. `general-task-execution`), `prompt`, `explanation`, `toolName` (`invoke_sub_agent`) and `toolArgs` (a JSON string). `complete` has `subSessionId`, `response`, `status` (`success` or `error`) and `errorMessage`. |
+| `tool_result` | Keep. `toolCallId`, `content` (string), `success`, `status` (`completed`, `approved`, `failed`, `denied`), `kind` (`execute`, `read`, `edit`), and `filePath` on `edit` results. Pair it with its call by `toolCallId`. A shell command with a non-zero exit is `status: failed`, `success: false`, and renders as an error. |
+| `pending_interaction`, `interaction_resolved` | **Questions** (`interactionType: "user_input"`) become `ask` blocks: see the parsing rules. Everything else is a tool approval, kept as a badge on the tool call. Their `toolCallId` is sometimes prefixed (`run_command_<id>`), so match on `modelToolUseId` when present and strip the prefix otherwise. `selectedOption` (`accept`, `always-accept`, `reject`, `always-reject`) shows the answer; `reject` and the two `always-` answers also show as a line after the call. A call asked about again carries `consentRound` 2 or 3 under the same ids; the last answer wins. **Approvals for a subagent's tool calls are written here in the parent log, not in the subagent's file**, so matching runs across both. A `toolCallId` of `turn_approval_<...>` with `question: "Review changes"` and options `accept` / `reject` is an approval of the turn's file edits as a whole, tied to no single call. It renders as an `approval` notice in the loop ("Changes accepted"). |
+| `sub_agent_start`, `sub_agent_complete` | Keep. A subagent (see the parsing rules). `start` has `subSessionId`, `subAgentName` (e.g. `general-task-execution`), `prompt`, `explanation`, `toolName` (`invoke_sub_agent`) and `toolArgs` (an object, or a JSON string). `complete` has `subSessionId`, `response`, `status` (`success` or `error`) and `errorMessage`. |
 | `turn_start`, `turn_end` | Turn boundaries (`turnId`, `executionId`, `stopReason`: `end_turn` or `cancelled`). Used to group a loop. Not rendered, except that `cancelled` becomes an `interrupted` notice. |
 | `session_start` | Drop. It holds the system prompt (`content`) and `agentType`. It was present in CLI v3 sessions and missing from the interactive IDE one, so nothing may depend on it. |
 | `agent_note` | Drop. Injected `<session_context>`. |
@@ -329,6 +372,28 @@ split by **agent engine, not by app**:
   `_meta.kiro.checkpoint`.
 - **Turn-level approvals** show as `_meta.kiro.type: turn_approval`, with a `files` list, on the
   pending record. On the resolved record they show as `askKind: turn_approval`.
+- **Questions to the human** (Kiro IDE 1.6.42, spec mode).
+  - Vibe mode and `kiro-cli` have no question tool: the agent asks in plain text and the answer
+    is an ordinary prompt. In spec mode the agent has `user_input`.
+  - A question is a `pending_interaction` with `interactionType: "user_input"`,
+    `_meta.kiro.askKind: "question"`, `toolCallId`, `question` (Markdown), and `options`:
+    `[{title, description?, recommended?, subOptionsLabel?, subOptions?: [{title,
+    description?}]}]`. Kiro's schema also allows plain strings. One question per row.
+  - There is **no `tool_call` or `tool_result` row** for it, and no `responseMessageId`, so the
+    `ask` block goes in the current assistant turn.
+  - The answer is an `interaction_resolved` with the same `toolCallId`, `outcome: "answered"`,
+    and `selectedOption`: an option `title`, or `Title [Sub, Sub]` with the chosen
+    sub-options. Anything that matches no title is taken as typed text. Any other `outcome` is
+    a dismissal; no `interaction_resolved` leaves it unanswered.
+  - The IDE offered no text box and no skip, so typed and skipped answers are not observed.
+    Kiro's code says a skip answers "User is ready to move on to the next phase", and declares
+    `askKind: "requirements_question"` and `interaction_resolved.rejectionReason`; none was seen.
+  - Spec mode asked for no approval of the spec documents: it wrote them once the questions were
+    answered.
+- **A denied call** (`selectedOption: "reject"`) has a `tool_result` with `status: "denied"`,
+  `success: false`, and `Output:\nThe user rejected this tool call.\n\nExit Code: -1`. No typed
+  reason is recorded. A `denied` result with `_meta.kiro.policyDenial` and no pending row was
+  refused by a permission rule, not the human, and stays an ordinary error.
 - **Subagent logs** have no `turn_start` or `turn_end`. Each starts with its own
   `steering_inclusion`.
 - **A cancelled subagent can still finish its answer** in its own log. The parent's
@@ -338,8 +403,7 @@ split by **agent engine, not by app**:
   record.
 - **Not observed:**
   - compaction (impractical to trigger by hand)
-  - a rejected approval
-  - a denied tool call
+  - a typed or skipped answer to a question, or a typed reason for a denial
   - nested subagents
 
   The unknown-record rule keeps the parser from failing. The real-data smoke test reports every
@@ -424,6 +488,8 @@ Kiro fixtures come from scratch-repo sessions that hold no private data. Before 
 | Session | Format | Covers |
 |---|---|---|
 | `sess_6f3a9c1e` | Kiro v3, hand-written (`kiro-v3-mcp/`) | MCP tools loaded on demand: a `load_resource`, then two `tool_call` wrappers, one of them failing |
+| `sess_4b1e7c9a` | Kiro v3, hand-written (`kiro-v3-ask/`) | spec-mode questions: answered by option, with a sub-option, with typed text, dismissed, unanswered; a denied command, an "Always allow", and Kiro resuming an interrupted response |
+| `ask.jsonl` | Claude Code, hand-written (`claude-code/parse/`) | `AskUserQuestion` answered (multi-select, a label with a comma, typed text, a note, previews), dismissed, unanswered, and in a shape it doesn't know; `ExitPlanMode` approved with edits and rejected with and without a reason; denials by the human, by auto mode, and a call stopped mid-run |
 | `3089cdb1` | Kiro CLI v2 | glob, read, edit, a denied shell call, then shell and `git commit` on resume |
 | `f9824f35` | Kiro CLI v2 | a failing command, then editing two files |
 | `sess_2a05a1d7` | Kiro v3 (CLI) | a question, then `str_replace` and `git commit` on resume |

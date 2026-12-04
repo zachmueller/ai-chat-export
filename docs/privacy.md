@@ -22,7 +22,8 @@ treats them as sensitive and untrusted.
 
 Every session is scrubbed before it's rendered. That covers the title, the project paths and
 branch, your prompts, the agent's text, every string in tool input, tool output, subagents,
-notifications, and command output. Each match becomes `[redacted: <rule>]`, and the counts per
+notifications, command output, the agent's questions with their options and your answers, plans,
+and the reasons you typed when rejecting a plan or denying a call. Each match becomes `[redacted: <rule>]`, and the counts per
 rule show on the review page and in the manifest.
 
 The manifest also carries each session's prompts, cut to 200 characters each, in its `outline`

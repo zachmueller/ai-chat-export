@@ -99,13 +99,26 @@ The layout puts what you directed first, for someone reviewing the work:
   prompts, where the harness recorded them. A preview made for a change also shows how the
   session overlaps the change's commits.
 - **Prompt outline.** A numbered list of the first line of every prompt you typed, each linked to
-  its place in the session. This is the quick way to skim.
+  its place in the session. Under each prompt it lists your answers to the agent's questions and
+  your plan decisions in the work that followed, such as `answered: YAML; Python` or
+  `plan rejected: split it into two commits`. This is the quick way to skim.
 - **Your prompts** are full width, prominent, and always expanded. That includes messages you
   sent while the agent was working, slash commands, pasted images, and IDE context such as an
   open file or a selection.
 - **The agent's work** between two of your prompts is collapsed into one line, such as
   `Agent work · 23 tool calls · edited 4 files · 2 subagents · 6 min`. Open it to see the
   intermediate text, thinking, tool calls with their input and output, and subagents.
+- **Your decisions inside the agent's work** are always shown, at the point you made them, in
+  the same blue as your prompts:
+  - **A question the agent asked you**, with every option it offered and its description, the
+    ones you chose marked, then your answer, including anything you typed instead of picking.
+    That covers Claude Code's question picker and Kiro's questions in spec mode. Elsewhere in
+    Kiro the agent asks in plain text, and your reply is an ordinary prompt.
+  - **A plan you approved or rejected** in Claude Code's plan mode, with the reason you typed.
+    The plan itself is collapsed inside the card.
+  - **A tool call you denied** at a permission prompt, with your reason when you gave one, and
+    Kiro's "Always allow" and "Always deny" choices. A plain one-off "Allow" stays a small badge
+    on the call.
 - **The agent's final answer** in each loop is shown expanded, since that's what you read before
   replying. "Edited N files" shows above it.
 - **Notices** such as compaction, interruptions, background task events, and approvals show

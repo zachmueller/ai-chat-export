@@ -117,7 +117,23 @@ type Block =                                     // discriminated on `kind`
   | { kind: 'slashCommand'; name: string; args: string; output?: string }
   | { kind: 'compaction'; summary?: string; trigger?: string }
   | { kind: 'notice'; notice: NoticeKind; text: string }
-  | { kind: 'context'; title: string; detail?: string };     // IDE context, steering files
+  | { kind: 'context'; title: string; detail?: string }      // IDE context, steering files
+  | Ask                                          // the agent asked, the human answered
+  | PlanDecision;                                // the human approved or rejected a plan
+
+interface Ask { kind: 'ask'; id: string; questions: AskQuestion[];
+                outcome: 'answered' | 'dismissed' | 'unanswered' }
+interface AskQuestion { text: string;            // markdown
+                        header?: string; multiSelect: boolean; options: AskOption[];
+                        answer?: string;         // as the harness recorded it
+                        other?: string;          // the part that matches no option: typed text
+                        notes?: string }
+interface AskOption { label: string; description?: string; preview?: string;
+                      recommended?: boolean; chosen: boolean;
+                      subOptionsLabel?: string;
+                      subOptions?: { label: string; description?: string; chosen: boolean }[] }
+interface PlanDecision { kind: 'plan'; id: string; plan: string;   // markdown, may be empty
+                         outcome: 'approved' | 'rejected' | 'unanswered'; reason?: string }
 
 type NoticeKind = 'apiError' | 'apiRetry' | 'interrupted' | 'taskEvent' | 'commandOutput'
                 | 'approval';
@@ -128,6 +144,7 @@ interface ToolUse {
   input: JsonValue;
   result?: ToolResult;            // attached by the parser, so the renderer never pairs
   approval?: string;              // how a permission prompt was answered: accept, reject, no answer
+  approvalReason?: string;        // what the human typed when denying it
   filesWritten: string[];         // see below
 }
 interface ToolResult  { kind: 'toolResult'; toolUseId: string; content: Block[]; isError: boolean;
@@ -158,6 +175,11 @@ interface TranscriptSource {
   A call whose result is an error writes nothing, since a denied or failed edit didn't change the
   file. Shell commands aren't parsed for writes. Search signals and the HTML's "edited N files"
   line both use this field.
+- **`ask` and `plan` blocks sit in assistant turns**, where the agent asked, so they never count
+  as prompts. Claude Code makes them in place of the `AskUserQuestion` and `ExitPlanMode` calls;
+  Kiro v3 makes `ask` from its `user_input` interaction rows, which have no tool call. A shape a
+  source doesn't recognize stays an ordinary tool call. `src/core/sources/ask.ts` matches an
+  answer string back to the options. `decisionLine()` words one for the outline.
 - **The source API is synchronous.** The CLI and the stdio MCP server handle one request at a
   time.
 - **Sources list sessions directly, with no project level.** Search filters by path itself, and
@@ -276,6 +298,12 @@ stores ─▶ SessionSummary index (cheap) ─▶ filter: store, repo, time wind
   shown expanded, and everything before it goes in one `<details>`. A notice in the middle of a
   loop splits it, and only the first part's summary carries the duration. Durations under 30 s
   aren't shown. A user turn holding only orphaned tool results counts as agent work.
+- **Human decisions.** An `ask` or `plan` block splits the loop like a notice and renders as an
+  always-visible card (`section.decision`) with every option listed, the chosen ones marked by a
+  filled radio button or checkbox and a "chosen" tag, not by colour alone. A call whose
+  `approval` is `reject`, `always-reject` or `always-accept` stays in agent work, with a one-line
+  `decision-row` after it. Top-level cards get `decision-<k>` ids, which the outline links to;
+  they are not part of the bundle contract. Inside a subagent the same cards render, without ids.
 - **Prompt numbers** come from `numberedPrompts` in `model.ts`, the one numbering behind the
   `prompt-<n>` ids, the in-page outline, `get_session_outline`, and the manifest's `outline`
   (`promptOutline`). The ids are part of the [bundle contract](bundles.md#prompt-anchors).
@@ -357,6 +385,8 @@ Everything runs locally, with Vitest. There's no CI.
   - queued prompts and notifications
   - saved output: restored, missing, and a path that tries to leave `tool-results/`
   - IDE context and fork boilerplate
+  - the human's decisions (`ask.jsonl`): answers to `AskUserQuestion`, plan approvals and
+    rejections, and denials, against automatic refusals and a call stopped mid-run
 - **Golden HTML** in `test/expected/` is reviewed by hand, with the time zone pinned to UTC.
   Regenerate it with `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` after an intended change, and review
   the diff.
@@ -371,8 +401,9 @@ Everything runs locally, with Vitest. There's no CI.
   (to a temp directory) every configured store.
   - It prints counts and timings only, never titles, prompts, or HTML. That includes assertion
     failure messages, which print the values they compare.
-  - Among the counts are "user text starting with a tag" and unknown record and payload types.
-    These are canaries for format drift.
+  - Among the counts are "user text starting with a tag", unknown record and payload types, and
+    `AskUserQuestion` or `ExitPlanMode` calls left as ordinary calls. These are canaries for
+    format drift.
 - **Browser tests** (`e2e/`, Playwright) run with `npm run test:e2e`, in Chromium, Firefox, and
   WebKit, because the review server's guards depend on what each engine sends in `Origin` and
   `Sec-Fetch-Site`. The global setup rebuilds `dist/`, and each test starts `dist/bin.js mcp` on
@@ -384,8 +415,8 @@ Everything runs locally, with Vitest. There's no CI.
   - the CLI: `export`, `review` across two processes, and `deliver`
   - attacks from a page on another port: form posts with and without `Origin: null`, a no-cors
     `fetch`, framing, and DNS rebinding (Chromium only, which can remap a hostname)
-  - a hand-written hostile session: markup in its title, prompt, reply, and tool call stays inert
-    text, and nothing loads
+  - a hand-written hostile session: markup in its title, prompt, reply, tool call, and a
+    question with a typed answer stays inert text, and nothing loads
   - the exported files opened from `file://`: no requests, readable without JavaScript, outline
     links, and the dark color scheme
 
@@ -428,6 +459,10 @@ the row it replaces.
 | A cancelled Kiro turn renders as partial work plus a neutral "Interrupted" notice | Kiro doesn't record whether the user pressed stop or sent a new message. |
 | A non-zero Kiro CLI v2 shell exit is an error, though the record says `success` | It matches Kiro v3 and Claude Code. |
 | Failed or denied edits don't count in `filesWritten` | They didn't change the file, so they aren't evidence of touching it. |
+| Questions to the human and plan decisions are their own block kinds (`ask`, `plan`), not fields on `ToolUse` | Kiro writes no tool call for a question, and a new kind makes every exhaustive switch (render, scrub, search) handle it before it compiles. |
+| Claude Code answers come from `toolUseResult.answers`, never from the `tool_result` string | The string embeds typed text unescaped and appends previews, so it can't be parsed back. |
+| A refusal counts as the human's only on `user-rejected` or a `user_reject` permission decision, with the boilerplate as a fallback for records that have neither | Auto mode and permission rules refuse calls too, and showing those as the human's choice would misstate who decided. |
+| Kiro's synthetic "continue" user row is a notice, not a prompt | Nobody typed it. Counting it gave the human a prompt they never sent, and shifted the numbers of the prompts after it. |
 | The older Kiro `globalStorage` layout isn't read | Current Kiro doesn't write it. |
 | Base64 decoding and path normalization follow CPython's rules | The parsers were verified against a Python implementation on real data, and matching its edge cases keeps redaction counts, placeholders, and paths stable. |
 | A synchronous source API, with each file read into one buffer | One request at a time, and the title search touches the whole file anyway. |
@@ -476,6 +511,8 @@ the row it replaces.
 | A CSP `<meta>` in every export | A second guard: even a missed escape can't load anything or run a script. |
 | Markdown images become text and never load | Loading them would be an external request. |
 | No image rescaling, a 2 MB cap per image, and a placeholder for unsupported types | Avoids a native imaging dependency, and SVG can carry script. |
+| The human's decisions inside a loop (answers, plan decisions, denials, "always" permission choices) show outside the collapsed agent work, and answers and plan decisions are listed in the in-page outline under their prompt | They are input the human gave, as much as a prompt is, and a reader skimming the prompts would otherwise miss them. A one-off "Allow" stays a badge: it is the default and would crowd the page. |
+| Answers are listed in the HTML's outline only, not in the manifest's `outline` | The manifest's shape stays the same, so publishers need nothing new. |
 | One prompt numbering (`numberedPrompts`) for the HTML's `prompt-<n>` ids, `get_session_outline`, and the manifest, with every human turn numbered, a text-less one included | A publisher's link to prompt 12 must open the prompt the outline calls 12. The HTML already numbered every human turn, so keeping that left the ids of every existing export unchanged. |
 
 ### Export, review, and delivery
