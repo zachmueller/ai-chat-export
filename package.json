@@ -1,6 +1,6 @@
 {
   "name": "ai-chat-export",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Find, preview and export local AI coding-assistant sessions (Claude Code, Kiro) as self-contained HTML, from any MCP-capable harness.",
   "license": "MIT",
   "author": "Zach Mueller",

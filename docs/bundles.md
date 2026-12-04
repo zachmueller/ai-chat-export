@@ -119,8 +119,8 @@ A session's HTML marks each prompt, so a link can point at one:
   including one with no text, but a turn that only carries tool results back is not. Neither is
   an answer to the agent's question, which sits inside the agent's work, nor a message the
   harness wrote itself (Kiro's "continue from the recorded response" after an interruption).
-  Earlier exports counted that Kiro message as a prompt, so in those sessions their numbers after
-  it are one higher.
+  Exports from before 0.4.0 counted that Kiro message as a prompt, so in those sessions their
+  numbers after it are one higher.
 - It's the same `n` as in the manifest's `outline`.
 - Changing this is a breaking change to the bundle format.
 
