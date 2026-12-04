@@ -4,86 +4,10 @@ Changes that are designed but not built. Each section says what to build and why
 to decide, and what to update. When one is built, delete its section: the user docs then
 describe the behavior.
 
-All three exist for the same reason. A publisher that hosts delivered bundles wants to list
-them, search them, and link to a place inside a session, without depending on anything that
-isn't in the [bundle contract](bundles.md). And a harness on a remote machine needs the review
-page to be reachable.
+The one below exists for a harness on a remote machine, which needs the review page to be
+reachable from a browser on your own machine.
 
-## 1. A prompt outline in the manifest
-
-**Why.** A publisher that lists or searches bundles needs each session's prompts. Today the
-only place they exist is the HTML, whose markup isn't a contract.
-
-**What.** A new optional field on each `sessions[]` entry:
-
-```json
-"outline": {
-  "prompts": [
-    {"n": 1, "text": "Add a --since option to the report command"},
-    {"n": 2, "text": "/review src/report.ts"},
-    {"n": 4, "text": "[Image] Why is the header misaligned?"}
-  ],
-  "omitted": 0
-}
-```
-
-- **`n`** is the prompt's number in the HTML, so `#prompt-<n>` opens it (see section 2).
-- **`text`** is built the way `get_session_outline` builds it: text blocks joined, a slash
-  command as its name and arguments, an image as `[Image]`, whitespace collapsed, cut to 200
-  characters.
-- **`omitted`** counts prompts left out by the limit.
-- **Scrubbing.** The outline is taken from the conversation after export has scrubbed it, so it
-  has the same redactions as the HTML, including the config's own patterns.
-- **Delivery.** The outline travels inside its session's entry, so a delivery that drops
-  sessions needs no extra work.
-
-**One numbering, shared.** The numbers disagree today in rare sessions:
-
-- The HTML numbers every human turn (`isHumanTurn`), including one with no text, such as a
-  turn that holds only a context note.
-- `get_session_outline` numbers only the prompts that have text.
-
-Add one helper in the core that yields each human turn with its number, and use it in the
-renderer, in `get_session_outline`, and here. A turn with no text keeps its number and is left
-out of the outline, so `n` can skip (as 3 does in the example). This changes
-`get_session_outline`'s numbers in those sessions, which is a fix.
-
-**To decide.**
-
-| Question | Lean |
-|---|---|
-| How many prompts? The tool stops at 50. | 200 in the manifest, with `omitted`. A publisher wants more than a glance, and 200 prompts is about 40 KB at most. |
-| Is this a new `format_version`? The published JSON Schema is strict, so a consumer holding an older copy rejects a manifest with the new field. | Stay on 2. The field is optional, so new consumers read old bundles. Write the rule into [bundles.md](bundles.md): optional fields can be added within a version, and the schema file for a version is always the latest. |
-| Should a config setting turn it off? | No. The prompts are already in the HTML in full, and the manifest goes wherever the HTML goes. |
-
-**To update.**
-
-- `src/core/manifest.ts`, then regenerate `schemas/manifest.v2.json`
-- `src/core/export.ts`, `src/core/search/outline.ts`, and `src/core/render/html.ts` (the shared
-  helper)
-- Tests: the outline in an exported manifest, a delivered subset, and one that pins `n` to the
-  HTML's anchor ids
-- [bundles.md](bundles.md) (the field table), [privacy.md](privacy.md) (the manifest now
-  carries outline prompts), and a row in the design decisions in [internals.md](internals.md)
-
-## 2. Prompt anchors as part of the bundle contract
-
-**Why.** A publisher that links to one prompt in a session ("look at prompt 12") relies on the
-HTML's anchor ids. They work today, but nothing promises them.
-
-**What.** Document in [bundles.md](bundles.md) that:
-
-- every user prompt in a session's HTML is an element with the id `prompt-<n>`
-- `n` starts at 1 and counts the user's prompts in order
-- it's the same `n` as in the manifest's outline
-- changing this is a breaking change to the bundle format
-
-Add a unit test that pins the ids. The browser tests already check that the outline's links
-jump to each prompt.
-
-Build this with section 1, since they share the numbering helper.
-
-## 3. A fixed port for the review page
+## A fixed port for the review page
 
 **Why.** When the harness runs on a remote machine over SSH, the review page listens on
 `127.0.0.1` there. Reaching it from a browser on your own machine means forwarding the port,

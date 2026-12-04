@@ -24,7 +24,7 @@ import type {
   ToolUse,
   Turn,
 } from '../model.js';
-import { FORMAT_NAMES, isHumanTurn, iterBlocks, prettyJson, truncate } from '../model.js';
+import { FORMAT_NAMES, iterBlocks, numberedPrompts, prettyJson, truncate } from '../model.js';
 import { VERSION } from '../version.js';
 import { escape, render as markdown } from './markdown.js';
 import { CSS } from './styles.js';
@@ -137,7 +137,7 @@ class Builder {
 
   document(change: ChangeContext | undefined): string {
     const title = escape(this.c.title);
-    const prompts = this.c.turns.filter(isHumanTurn);
+    const prompts = numberedPrompts(this.c.turns);
     return (
       '<!DOCTYPE html>\n' +
       '<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
@@ -148,7 +148,7 @@ class Builder {
       '<div class="container">\n' +
       this.header(change, prompts.length) +
       this.outline(prompts) +
-      `<main class="messages">\n${this.topLevel(this.c.turns)}</main>\n` +
+      `<main class="messages">\n${this.topLevel(this.c.turns, prompts)}</main>\n` +
       `<footer class="conversation-footer">Exported with ${GENERATOR} ${VERSION} · ` +
       `${escape(formatName(this.c.format))} session <code>${escape(this.c.sessionId)}</code></footer>\n` +
       '</div>\n</body>\n</html>\n'
@@ -191,28 +191,29 @@ class Builder {
     return overlap.charAt(0).toUpperCase() + overlap.slice(1);
   }
 
-  outline(prompts: Turn[]): string {
+  outline(prompts: { n: number; turn: Turn }[]): string {
     if (prompts.length === 0) return '';
     const items = prompts.map(
-      (turn, i) => `<li><a href="#prompt-${i + 1}">${escape(firstLine(turn))}</a></li>`,
+      ({ n, turn }) => `<li><a href="#prompt-${n}">${escape(firstLine(turn))}</a></li>`,
     );
     return `<nav class="outline">\n<h2>Prompts</h2>\n<ol>\n${items.join('\n')}\n</ol>\n</nav>\n`;
   }
 
   // Top level: human turns and agent loops ------------------------------------------------
 
-  topLevel(turns: Turn[]): string {
+  /** `prompts` is `numberedPrompts(turns)`: the `prompt-<n>` ids come from it (docs/bundles.md). */
+  topLevel(turns: Turn[], prompts: { n: number; turn: Turn }[]): string {
+    const numbers = new Map(prompts.map(({ n, turn }) => [turn, n]));
     const html: string[] = [];
     let loop: Turn[] = [];
-    let promptNo = 0;
     let lastHuman: Turn | undefined;
     for (const turn of turns) {
-      if (isHumanTurn(turn)) {
+      const n = numbers.get(turn);
+      if (n !== undefined) {
         html.push(this.loop(loop, lastHuman));
         loop = [];
-        promptNo += 1;
         lastHuman = turn;
-        html.push(this.humanTurn(turn, promptNo));
+        html.push(this.humanTurn(turn, n));
       } else {
         loop.push(turn);
       }

@@ -147,6 +147,8 @@ describe('exportSessions', () => {
       redactions: { 'aws-access-key': 1 },
       overlap: null,
       signals: null,
+      // Taken after scrubbing, so it has the HTML's redactions.
+      outline: { prompts: [{ n: 1, text: 'token [redacted: aws-access-key] please' }], omitted: 0 },
     });
     expect(manifest.bundle_digest).toBe(preview.bundle_digest);
     expect(manifestDigest(manifest)).toBe(manifest.bundle_digest);

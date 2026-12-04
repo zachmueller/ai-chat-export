@@ -38,8 +38,13 @@ Delivery never overwrites an existing bundle.
 ## The manifest
 
 The manifest's JSON Schema ships with the package, as `schemas/manifest.v2.json`, and can be
-imported as `ai-chat-export/manifest-schema`. `format_version` is `2`, and a breaking change
-bumps it.
+imported as `ai-chat-export/manifest-schema`. `format_version` is `2`.
+
+**Versions.** A breaking change bumps `format_version`. An optional field can be added within a
+version, so the schema file for a version is always its latest. The schema is strict: it rejects
+fields it doesn't list. If you check manifests against a copy of it, update the copy when you
+update ai-chat-export, or a newer manifest fails against your older copy. A field added within
+a version is never required, so the newer schema still accepts older bundles.
 
 | Field | Contents |
 |---|---|
@@ -69,9 +74,38 @@ Each `sessions[]` entry has:
 | `signals` | Change bundles: the search evidence for the session. Null for ad-hoc bundles. |
 | `redactions` | Count per scrub rule |
 | `images` | Number of embedded images, which can't be scrubbed |
+| `outline` | Optional; bundles from before it was added don't have it. The session's prompts, scrubbed: `{"prompts": [{"n", "text"}], "omitted"}` (below). |
+
+**`outline`.** Each prompt has:
+
+- **`n`**, its number in the HTML, so `#prompt-<n>` opens it (see
+  [Prompt anchors](#prompt-anchors))
+- **`text`**: its text blocks joined, a slash command as its name and arguments, an image as
+  `[Image]`, whitespace collapsed, and cut to 200 characters
+
+A prompt with no text, such as one holding only an IDE context note, is left out but keeps its
+number, so `n` can skip. Only the first 200 prompts with text are listed. `omitted` counts the
+prompts with text that were left out, so it doesn't count prompts with no text. The highest
+prompt number is `user_turns`.
+
+The outline is taken from the session after scrubbing, so it has the same redactions as the
+HTML, including the config's own patterns.
 
 A delivered bundle lists only the sessions the user kept. Nothing in it records what was
 dropped.
+
+## Prompt anchors
+
+A session's HTML marks each prompt, so a link can point at one:
+
+- Every prompt in a session's HTML is an element with the id `prompt-<n>`.
+- `n` starts at 1 and counts the prompts in order. Every message you sent is a prompt,
+  including one with no text, but a turn that only carries tool results back is not.
+- It's the same `n` as in the manifest's `outline`.
+- Changing this is a breaking change to the bundle format.
+
+So `claude-code_20261126-091000_0e75e567.html#prompt-12` opens prompt 12. Nothing else in the
+HTML's markup is part of the contract.
 
 ## Verifying a bundle
 

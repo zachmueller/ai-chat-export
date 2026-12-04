@@ -10,7 +10,13 @@ import { GitError, resolveBase } from '../src/core/search/git.js';
 import { sessionOutline } from '../src/core/search/outline.js';
 import { inRepo, repoRelative } from '../src/core/search/paths.js';
 import { normalize, parseQuery } from '../src/core/search/text.js';
-import type { SessionSummary, TranscriptSource } from './support/core.js';
+import {
+  context,
+  conversationForTest,
+  text,
+  type SessionSummary,
+  type TranscriptSource,
+} from './support/core.js';
 import { tempDir, utc } from './support/fixtures.js';
 
 const NOW = utc('2026-11-26T18:00:00Z');
@@ -593,5 +599,37 @@ describe('outline', () => {
     const outline = sessionOutline('claude-code:99999999', { config, sources: sourcesFor(config) });
     expect(outline.prompts[0]?.text).toMatch(/ \[redacted…$/);
     expect(outline.prompts[0]?.text).not.toContain('AKIA');
+  });
+
+  it('numbers prompts as the HTML does, skipping a prompt with no text but not its number', () => {
+    // A turn holding only a context note is prompt 1 in the HTML, so the first text is prompt 2.
+    const conv = conversationForTest({
+      sessionId: 'abcdef12-context',
+      turns: [
+        { id: 'u1', role: 'user', blocks: [context('Selected lines', 'a.ts:1-4')] },
+        { id: 'u2', role: 'user', blocks: [text('Explain this')] },
+      ],
+    });
+    const summary: SessionSummary = {
+      store: 'claude-code',
+      format: 'claude-code',
+      sessionId: conv.sessionId,
+      path: '/x',
+      sizeBytes: 1,
+      paths: [],
+    };
+    const source: TranscriptSource = {
+      store: 'claude-code',
+      format: 'claude-code',
+      displayName: 'Claude Code',
+      root: '/x',
+      available: () => true,
+      listSessions: () => [summary],
+      load: () => conv,
+    };
+    const outline = sessionOutline('claude-code:abcdef12', { config, sources: [source] });
+    expect(outline.user_turns).toBe(2);
+    expect(outline.prompts).toEqual([{ n: 2, text: 'Explain this' }]);
+    expect(outline.prompts_omitted).toBe(0);
   });
 });

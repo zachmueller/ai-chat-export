@@ -77,6 +77,15 @@ describe('manifest schema', () => {
     ]);
   });
 
+  it('accepts a session entry with no outline, as older bundles have', () => {
+    const m = JSON.parse(readFileSync(join(preview(), MANIFEST), 'utf8'));
+    expect(m.sessions[0].outline).toBeDefined();
+    delete m.sessions[0].outline;
+    expect(manifestProblems(m)).toEqual([]);
+    m.sessions[0].outline = { prompts: [{ n: 0, text: 'x' }], omitted: 0 };
+    expect(manifestProblems(m)[0]).toMatch(/^sessions\.0\.outline\.prompts\.0\.n:/);
+  });
+
   it('matches the published schemas/manifest.v2.json', () => {
     const file = join(dirname(fileURLToPath(import.meta.url)), '..', 'schemas', 'manifest.v2.json');
     const generated = `${JSON.stringify(manifestJsonSchema(), null, 2)}\n`;

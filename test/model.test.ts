@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import {
   allPaths,
   collapseWhitespace,
+  context,
   conversationForTest,
   describeBlock,
   describeTurns,
   displayTitle,
   filesWritten,
   findSession,
+  image,
   imageCount,
   iso,
   isHumanTurn,
@@ -17,12 +19,16 @@ import {
   iterJsonl,
   LoadedFile,
   notice,
+  numberedPrompts,
   parseTimestamp,
   prettyJson,
+  promptOutline,
+  promptText,
   refOf,
   resultText,
   SessionNotFound,
   shortId,
+  slashCommand,
   text,
   thinking,
   toolResult,
@@ -32,6 +38,7 @@ import {
   type JsonlStats,
   type SessionSummary,
   type TranscriptSource,
+  type Turn,
 } from './support/core.js';
 import { tempDir, utc } from './support/fixtures.js';
 
@@ -225,3 +232,64 @@ function writeUse(id: string, files: string[]) {
   use.filesWritten.push(...files);
   return use;
 }
+
+describe('prompt numbering', () => {
+  const user = (id: string, blocks: Turn['blocks']): Turn => ({ id, role: 'user', blocks });
+  // Prompt 3 holds only a context note, and the orphaned result isn't a prompt at all.
+  const conv = conversationForTest({
+    turns: [
+      user('u1', [text('Add a  --since\noption')]),
+      { id: 'a1', role: 'assistant', blocks: [text('Done.')] },
+      user('r1', [toolResult('gone', [text('late')])]),
+      user('u2', [slashCommand('/review', 'src/report.ts')]),
+      user('u3', [context('Selected lines', 'a.ts:1-4')]),
+      user('u4', [image('image/png', new Uint8Array([1])), text('Why is the header misaligned?')]),
+    ],
+  });
+
+  it('numbers every human turn, a text-less one included', () => {
+    expect(numberedPrompts(conv.turns).map(({ n, turn }) => [n, turn.id])).toEqual([
+      [1, 'u1'],
+      [2, 'u2'],
+      [3, 'u3'],
+      [4, 'u4'],
+    ]);
+    expect(userTurnCount(conv)).toBe(4);
+  });
+
+  it('builds one line per prompt', () => {
+    const [u1, , , u2, u3, u4] = conv.turns as Turn[];
+    expect(promptText(u1 as Turn)).toBe('Add a --since option');
+    expect(promptText(u2 as Turn)).toBe('/review src/report.ts');
+    expect(promptText(u3 as Turn)).toBe('');
+    expect(promptText(u4 as Turn)).toBe('[Image] Why is the header misaligned?');
+  });
+
+  it('leaves out a prompt with no text, keeping the numbers', () => {
+    expect(promptOutline(conv, { limit: 10 })).toEqual({
+      prompts: [
+        { n: 1, text: 'Add a --since option' },
+        { n: 2, text: '/review src/report.ts' },
+        { n: 4, text: '[Image] Why is the header misaligned?' },
+      ],
+      omitted: 0,
+    });
+  });
+
+  it('stops at the limit and counts the prompts with text it left out', () => {
+    expect(promptOutline(conv, { limit: 1 })).toEqual({
+      prompts: [{ n: 1, text: 'Add a --since option' }],
+      omitted: 2,
+    });
+  });
+
+  it('cleans before cutting to 200 characters', () => {
+    // SECRET sits across character 200; cut first, the cleaner would never see it whole.
+    const long = conversationForTest({
+      turns: [user('u1', [text(`${'a '.repeat(97)}SECRET tail`)])],
+    });
+    const out = promptOutline(long, { limit: 1, clean: (s) => s.replace('SECRET', '[x]') });
+    expect(out.prompts[0]?.text).toHaveLength(200);
+    expect(out.prompts[0]?.text).toMatch(/a \[x\] t…$/);
+  });
+});

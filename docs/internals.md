@@ -276,6 +276,9 @@ stores ─▶ SessionSummary index (cheap) ─▶ filter: store, repo, time wind
   shown expanded, and everything before it goes in one `<details>`. A notice in the middle of a
   loop splits it, and only the first part's summary carries the duration. Durations under 30 s
   aren't shown. A user turn holding only orphaned tool results counts as agent work.
+- **Prompt numbers** come from `numberedPrompts` in `model.ts`, the one numbering behind the
+  `prompt-<n>` ids, the in-page outline, `get_session_outline`, and the manifest's `outline`
+  (`promptOutline`). The ids are part of the [bundle contract](bundles.md#prompt-anchors).
 - **The review page** (`review.ts`) is plain HTML. Each checkbox and the Done button is a small
   form that POSTs back and redirects to the page.
 
@@ -329,7 +332,8 @@ registered with `McpServer.registerTool`, with zod input and output schemas. The
 - **The manifest schema** is defined once, in zod, in `src/core/manifest.ts`, and
   `schemas/manifest.v2.json` is generated from it. A test fails if the committed file is stale;
   regenerate it with `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test`. A breaking change bumps
-  `format_version`.
+  `format_version`. An optional field can be added within a version, and the schema file is
+  then regenerated in place (see [Versions](bundles.md#the-manifest)).
 
 ## Testing
 
@@ -469,6 +473,7 @@ the row it replaces.
 | A CSP `<meta>` in every export | A second guard: even a missed escape can't load anything or run a script. |
 | Markdown images become text and never load | Loading them would be an external request. |
 | No image rescaling, a 2 MB cap per image, and a placeholder for unsupported types | Avoids a native imaging dependency, and SVG can carry script. |
+| One prompt numbering (`numberedPrompts`) for the HTML's `prompt-<n>` ids, `get_session_outline`, and the manifest, with every human turn numbered, a text-less one included | A publisher's link to prompt 12 must open the prompt the outline calls 12. The HTML already numbered every human turn, so keeping that left the ids of every existing export unchanged. |
 
 ### Export, review, and delivery
 
@@ -477,6 +482,8 @@ the row it replaces.
 | Export writes a preview; only delivery reaches the pickup folder, after checking the digest, atomically | Nothing reaches a publisher unpreviewed. |
 | `out_dir` is a parent. Each session entry carries its file's `sha256`, and `bundle_digest` hashes the canonical manifest. | Several previews can share a parent, and a publisher in any language can verify a bundle with a standard hash and sorted-key JSON. |
 | The manifest schema is defined once, in zod, and the JSON Schema generated from it | Delivery and publishers check the same contract. |
+| Optional manifest fields are added within a format version, and the schema file for a version is always its latest | New consumers still read old bundles, and an optional field doesn't make every consumer handle two versions. A consumer with a strict older copy of the schema must refresh it. |
+| The manifest carries each session's scrubbed prompt outline (200 prompts, `omitted` for the rest), with no setting to turn it off | A publisher can list and search bundles without reading the HTML, whose markup isn't a contract. The prompts are already in the HTML in full, and the manifest goes wherever the HTML goes. |
 | The user picks on a review page, from a permissive preview where every session starts checked | Sessions are hard to tell apart from a table in chat. The export is the agent's shortlist, and unchecking is cheap. |
 | A loopback HTTP server in its own front end, inside the MCP process | A browser is the natural viewer, and only a server can take the user's choices back. The core stays free of networking. |
 | Review state in a dot-prefixed sidecar beside the bundle | The bundle and its digest stay exactly as previewed, and publishers already ignore dot-prefixed entries. |

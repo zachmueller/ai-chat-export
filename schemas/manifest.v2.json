@@ -251,6 +251,42 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "outline": {
+            "type": "object",
+            "properties": {
+              "prompts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "n": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "n",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "omitted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "prompts",
+              "omitted"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

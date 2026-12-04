@@ -41,7 +41,8 @@ Read these before making changes:
   - Never commit real transcripts or exported HTML. Fixtures under `test/fixtures/` are
     hand-written or scrubbed.
   - Search and outline results are scrubbed and carry no transcript content beyond titles,
-    first prompts, snippets, and outline prompts.
+    first prompts, snippets, and outline prompts. The manifest's `outline` is taken from the
+    scrubbed conversation, like the HTML.
 - **Public repo.** This repo is public on GitHub, so nothing from private workspaces goes in
   it: no internal hostnames, buckets, tool names, team names, or absolute workspace paths. When
   porting from the Python reference engine, copy files, never history, and scrub fixtures.

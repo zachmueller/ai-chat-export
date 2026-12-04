@@ -139,7 +139,10 @@ returns:
 
 - the title, store, time range, project path, branch, and models
 - the number of prompts and subagents
-- your prompts, numbered and cut to about 200 characters each, at most 50 of them
+- your prompts, numbered and cut to about 200 characters each, at most 50 of them. Each prompt
+  has the same number as in the exported HTML, where `#prompt-<n>` opens it. A prompt with no
+  text, such as one holding only an IDE context note, is left out but keeps its number, so the
+  numbers can skip. `prompts_omitted` counts the prompts with text past the 50.
 - the files the session wrote, relative to `repo_path` when one is given
 - the commits it made, as its `git commit` output printed them
 

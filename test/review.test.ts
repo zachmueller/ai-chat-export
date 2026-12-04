@@ -119,6 +119,9 @@ describe('delivery with a review', () => {
     expect(verifyBundle(d.delivered)).toEqual([]);
     expect(delivered.bundle_digest).toBe(d.bundle_digest);
     expect(delivered.sessions.map((s) => s.title)).toEqual(['One', 'Three']);
+    // Each kept entry travels whole, its outline included.
+    expect(delivered.sessions).toEqual(before.sessions.filter((s) => s.file !== dropped));
+    expect(delivered.sessions[0]?.outline).toEqual({ prompts: [{ n: 1, text: 'hi' }], omitted: 0 });
     expect(readdirSync(d.delivered).sort()).toEqual(
       [MANIFEST, ...delivered.sessions.map((s) => s.file)].sort(),
     );

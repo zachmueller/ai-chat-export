@@ -10,9 +10,11 @@ import {
 } from '../src/core/render/html.js';
 import {
   compaction,
+  context,
   conversationForTest,
   image,
   notice,
+  promptOutline,
   slashCommand,
   text,
   thinking,
@@ -22,6 +24,7 @@ import {
   type Conversation,
   type Format,
   type Turn,
+  userTurnCount,
 } from './support/core.js';
 import { utc } from './support/fixtures.js';
 
@@ -198,6 +201,39 @@ describe('user-first layout', () => {
     const html = rendered(c);
     expect(html).toContain('<dt>Prompts</dt><dd>1</dd>');
     expect(agentWork(html)).toContain('for a call not in this conversation');
+  });
+});
+
+// The bundle contract (docs/bundles.md "Prompt anchors"): changing these ids breaks publishers.
+describe('prompt anchors', () => {
+  const c = conversationForTest({
+    turns: [
+      turn('u1', 'user', [text('First')]),
+      turn('a1', 'assistant', [text('One.')]),
+      turn('r1', 'user', [toolResult('gone', [text('late output')])]),
+      turn('u2', 'user', [context('Selected lines', 'a.ts:1-4')]),
+      turn('u3', 'user', [slashCommand('/review', 'x')]),
+      turn('a2', 'assistant', [text('Two.')]),
+    ],
+  });
+  const html = rendered(c);
+  const ids = [...html.matchAll(/ id="(prompt-[^"]*)"/g)].map((m) => m[1]);
+
+  it('gives every prompt the id prompt-<n>, n from 1, a text-less one included', () => {
+    expect(ids).toEqual(['prompt-1', 'prompt-2', 'prompt-3']);
+    expect(ids).toHaveLength(userTurnCount(c));
+    expect(html).toMatch(/<section class="turn-user" id="prompt-2">[\s\S]*?Selected lines/);
+  });
+
+  it('links the in-page outline to the same ids', () => {
+    const links = [...html.matchAll(/<a href="#(prompt-[^"]*)"/g)].map((m) => m[1]);
+    expect(links).toEqual(ids);
+  });
+
+  it("uses the manifest outline's numbers", () => {
+    const outline = promptOutline(c, { limit: 200 });
+    expect(outline.prompts.map((p) => p.n)).toEqual([1, 3]);
+    for (const { n } of outline.prompts) expect(ids).toContain(`prompt-${n}`);
   });
 });
 

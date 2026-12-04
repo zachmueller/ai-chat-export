@@ -397,6 +397,57 @@ export function userTurnCount(conversation: Conversation): number {
   return conversation.turns.filter(isHumanTurn).length;
 }
 
+/**
+ * The prompts, numbered: each human turn with `n` from 1. This is the one numbering, shared by
+ * the HTML's `prompt-<n>` anchors, `get_session_outline`, and the manifest's outline (docs/bundles.md
+ * "Prompt anchors"). A turn with no text keeps its number.
+ */
+export function numberedPrompts(turns: readonly Turn[]): { n: number; turn: Turn }[] {
+  const out: { n: number; turn: Turn }[] = [];
+  for (const turn of turns) if (isHumanTurn(turn)) out.push({ n: out.length + 1, turn });
+  return out;
+}
+
+/** A prompt as one line: text joined, a slash command as name and arguments, an image as `[Image]`. */
+export function promptText(turn: Turn): string {
+  const parts: string[] = [];
+  for (const b of turn.blocks) {
+    if (b.kind === 'text') parts.push(b.text);
+    else if (b.kind === 'slashCommand') parts.push(`${b.name} ${b.args}`.trim());
+    else if (b.kind === 'image') parts.push('[Image]');
+  }
+  return collapseWhitespace(parts.join(' '));
+}
+
+export const OUTLINE_PROMPT_CHARS = 200;
+
+export interface PromptOutline {
+  prompts: { n: number; text: string }[];
+  /** Prompts with text left out by the limit. */
+  omitted: number;
+}
+
+/**
+ * The first `limit` prompts that have text, each cut to `OUTLINE_PROMPT_CHARS`. A turn with no
+ * text is left out but keeps its number, so `n` can skip. `clean` (a scrubber) runs before the
+ * cut, so a credential across it is still caught.
+ */
+export function promptOutline(
+  conversation: Conversation,
+  options: { limit: number; clean?: (s: string) => string },
+): PromptOutline {
+  const clean = options.clean ?? ((s: string) => s);
+  const prompts: { n: number; text: string }[] = [];
+  let omitted = 0;
+  for (const { n, turn } of numberedPrompts(conversation.turns)) {
+    const line = promptText(turn);
+    if (!line) continue;
+    if (prompts.length >= options.limit) omitted += 1;
+    else prompts.push({ n, text: truncate(clean(line), OUTLINE_PROMPT_CHARS) });
+  }
+  return { prompts, omitted };
+}
+
 export function imageCount(conversation: Conversation): number {
   let n = 0;
   for (const block of iterBlocks(conversation.turns)) if (block.kind === 'image') n += 1;

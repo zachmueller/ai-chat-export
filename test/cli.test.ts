@@ -324,6 +324,12 @@ describe('cli with a config file', () => {
     expect(readFileSync(join(preview.bundle, preview.sessions[0].file), 'utf8')).not.toContain(
       'calc.py',
     );
+    // The manifest's outline carries the same redactions, the config's own pattern included.
+    const manifest = JSON.parse(readFileSync(preview.manifest, 'utf8'));
+    const prompts = manifest.sessions[0].outline.prompts;
+    expect(prompts.map((p: { n: number }) => p.n)).toEqual([1, 2]);
+    expect(prompts[0].text).toContain('[redacted: calc]');
+    expect(JSON.stringify(manifest)).not.toContain('calc.py');
   });
 
   it('refuses a preview inside the configured delivery directory', async () => {

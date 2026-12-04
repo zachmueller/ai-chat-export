@@ -77,8 +77,9 @@ Parameters are described in [How search works](search.md#filters): `repo_path`, 
 
 Takes `ref`, and optionally `repo_path` to show files relative to it. Returns the title, store,
 time range, project path, branch, models, prompt and subagent counts, the numbered prompts
-(`[{n, text}]`), `files_written`, `commits_made`, and `warnings`. See
-[Outline](search.md#outline).
+(`[{n, text}]`, at most 50, with `prompts_omitted`), `files_written`, `commits_made`, and
+`warnings`. `n` is the prompt's number in the exported HTML (`#prompt-<n>`), so it can skip a
+prompt with no text. See [Outline](search.md#outline).
 
 ### export_sessions
 

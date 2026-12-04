@@ -21,11 +21,13 @@ import { pathToFileURL } from 'node:url';
 import {
   imageCount,
   iso,
+  promptOutline,
   refOf,
   shortId,
   userTurnCount,
   type Conversation,
   type Format,
+  type PromptOutline,
   type SessionSummary,
 } from './model.js';
 import { manifestProblems } from './manifest.js';
@@ -37,6 +39,8 @@ export type { ChangeContext };
 
 export const MANIFEST = 'manifest.json';
 export const FORMAT_VERSION = 2;
+/** Prompts per session in the manifest's outline; the rest are counted in `omitted`. */
+export const MANIFEST_OUTLINE_PROMPTS = 200;
 const PARTIAL_PREFIX = '.partial-';
 
 export class ExportError extends Error {
@@ -104,6 +108,8 @@ export interface SessionEntry {
   signals: Record<string, unknown> | null;
   redactions: Record<string, number>;
   images: number;
+  /** The prompts, scrubbed, numbered as the HTML's `prompt-<n>` anchors. Absent in older bundles. */
+  outline?: PromptOutline;
 }
 
 export interface Manifest {
@@ -304,6 +310,8 @@ export function exportSessions(request: ExportRequest, deps: ExportDeps): Previe
         signals,
         redactions,
         images,
+        // From the scrubbed conversation, so it carries the HTML's redactions.
+        outline: promptOutline(conv, { limit: MANIFEST_OUTLINE_PROMPTS }),
       });
       preview.push({
         ref: refOf(summary),

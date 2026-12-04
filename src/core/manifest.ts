@@ -1,7 +1,7 @@
 // The bundle contract (docs/bundles.md "The manifest"): the manifest's shape as a zod schema.
 // Delivery validates against it, and `schemas/manifest.v2.json`, the JSON Schema published for
-// publishers in any language, is generated from it (test/manifest-schema.test.ts checks the
-// committed file matches).
+// publishers in any language, is generated from it (test/deliver.test.ts checks the committed
+// file matches). Optional fields can be added within a version; the schema file is the latest.
 import { z } from 'zod';
 import { FORMATS } from './model.js';
 
@@ -27,6 +27,13 @@ export const sessionEntrySchema = z.object({
   signals: z.record(z.string(), z.unknown()).nullable(),
   redactions: z.record(z.string(), z.number().int().nonnegative()),
   images: z.number().int().nonnegative(),
+  /** Optional so bundles written before it still pass. Export always writes it. */
+  outline: z
+    .object({
+      prompts: z.array(z.object({ n: z.number().int().positive(), text: z.string() })),
+      omitted: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 
 export const manifestSchema = z

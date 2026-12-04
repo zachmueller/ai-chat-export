@@ -25,6 +25,11 @@ branch, your prompts, the agent's text, every string in tool input, tool output,
 notifications, and command output. Each match becomes `[redacted: <rule>]`, and the counts per
 rule show on the review page and in the manifest.
 
+The manifest also carries each session's prompts, cut to 200 characters each, in its `outline`
+(see [Bundle format](bundles.md#the-manifest)). They're taken from the scrubbed session, so they
+have the same redactions as the HTML. They aren't new exposure, since the HTML holds every
+prompt in full, and a publisher can list or search them without opening the HTML.
+
 **Built-in rules:**
 
 - AWS access key ids (`AKIA…`, `ASIA…`)

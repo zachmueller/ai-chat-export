@@ -1,16 +1,7 @@
 // `get_session_outline` (docs/search.md "Outline"): enough to tell sessions apart without opening
 // the HTML. Scrubbed like search results; no transcript content beyond the user's prompts.
 import { applyPathMap, type Config } from '../config.js';
-import {
-  collapseWhitespace,
-  filesWritten,
-  isHumanTurn,
-  iso,
-  iterToolUses,
-  refOf,
-  truncate,
-  userTurnCount,
-} from '../model.js';
+import { filesWritten, iso, iterToolUses, promptOutline, refOf, userTurnCount } from '../model.js';
 import { BUILT_IN_RULES, Scrubber } from '../scrub.js';
 import { findSession, type TranscriptSource } from '../sources/base.js';
 import { GitError, repoContext, repoRoots } from './git.js';
@@ -18,7 +9,6 @@ import { repoRelative } from './paths.js';
 import { commitHashesMade } from './signals.js';
 
 export const OUTLINE_PROMPTS = 50;
-export const OUTLINE_PROMPT_CHARS = 200;
 
 export function sessionOutline(
   ref: string,
@@ -44,18 +34,7 @@ export function sessionOutline(
     }
   }
 
-  const prompts: string[] = [];
-  for (const turn of conv.turns) {
-    if (!isHumanTurn(turn)) continue;
-    const parts: string[] = [];
-    for (const b of turn.blocks) {
-      if (b.kind === 'text') parts.push(b.text);
-      else if (b.kind === 'slashCommand') parts.push(`${b.name} ${b.args}`.trim());
-      else if (b.kind === 'image') parts.push('[Image]');
-    }
-    const line = collapseWhitespace(parts.join(' '));
-    if (line) prompts.push(line);
-  }
+  const outline = promptOutline(conv, { limit: OUTLINE_PROMPTS, clean });
   let subagents = 0;
   for (const use of iterToolUses(conv)) if (use.result?.subagent) subagents += 1;
 
@@ -76,10 +55,8 @@ export function sessionOutline(
     models: conv.models,
     user_turns: userTurnCount(conv),
     subagents,
-    prompts: prompts
-      .slice(0, OUTLINE_PROMPTS)
-      .map((p, i) => ({ n: i + 1, text: truncate(clean(p), OUTLINE_PROMPT_CHARS) })),
-    prompts_omitted: Math.max(0, prompts.length - OUTLINE_PROMPTS),
+    prompts: outline.prompts,
+    prompts_omitted: outline.omitted,
     files_written: files.map(clean),
     commits_made: commitHashesMade(conv),
     warnings: [...context.config.warnings, ...warnings],
