@@ -81,6 +81,56 @@ describe('parsing', () => {
     expect(tool(c, 1).input).toEqual({ command: 'false', description: 'Fail' });
   });
 
+  test('reads the human’s answers, plan decisions, and denials (rule 10)', () => {
+    const c = parse('ask');
+    const rejected =
+      "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). ";
+    const stop = 'STOP what you are doing and wait for the user to tell you how to proceed.';
+    expect(describeTurns(c.turns)).toEqual([
+      'user: text(Ask me about the export)',
+      'assistant: ask(k1 → answered: YAML ; Go, Rust + Python ; Config file + other "but overridable from the CLI" ; other "Something plainer" + notes "Keep it simple")',
+      // The "interrupted for tool use" marker after a shown dismissal is dropped.
+      'assistant: ask(k2 → dismissed: -)',
+      'user: text(Now plan it)',
+      // A shape this version doesn't know stays an ordinary call.
+      'assistant: tool(AskUserQuestion k3 → text(answered somehow))',
+      'assistant: plan(p1 → approved)',
+      'assistant: plan(p2 → rejected "Split it into two steps")',
+      'assistant: plan(p3 → rejected)',
+      'user: text(Run the commands)',
+      `assistant: tool(Bash b1 → error text(${rejected}The user provided the following reason for the rejection:  Not on main)) [approval reject "Not on main"]`,
+      // Auto mode refused it, not the human.
+      'assistant: tool(Bash b2 → error text(Permission for this tool use was denied by auto mode.))',
+      // Stopped while running is an interruption, not a refusal.
+      `assistant: tool(Bash b3 → error text(${rejected}${stop} Correction to the text above: this call was stopped while running, not refused before it ran.))`,
+      'system: notice(interrupted: [Request interrupted by user])',
+      // No denial fields at all: the boilerplate is the fallback.
+      `assistant: tool(Bash b4 → error text(${rejected}${stop})) [approval reject]`,
+      'user: text(Ask once more)',
+      'assistant: ask(k4 → unanswered: -)',
+      'assistant: text(Done)',
+    ]);
+
+    const first = c.turns[1]?.blocks[0];
+    if (first?.kind !== 'ask') throw new Error('not an ask');
+    const [format, languages, , layout] = first.questions;
+    expect(format?.header).toBe('Format');
+    expect(format?.options.map((o) => [o.label, o.chosen])).toEqual([
+      ['JSON', false],
+      ['YAML', true],
+      ['Both', false],
+    ]);
+    expect(format?.options[1]?.description).toBe('Easier to edit by hand.');
+    expect(languages?.multiSelect).toBe(true);
+    expect(languages?.answer).toBe('Python, Go, Rust');
+    expect(layout?.options[0]?.preview).toBe('+------+\n| nav  |\n+------+');
+
+    const approved = c.turns[5]?.blocks[0];
+    if (approved?.kind !== 'plan') throw new Error('not a plan');
+    // The plan the human approved, edits included, not the one first proposed.
+    expect(approved.plan).toBe('# Plan A\n\nWrite YAML, edited.');
+  });
+
   test('follows the final branch', () => {
     expect(describeTurns(parse('branch').turns)).toEqual([
       'user: text(First question)',

@@ -31,6 +31,7 @@ const GOLDEN: [string, boolean][] = [
   ['queued', false],
   ['persisted', true],
   ['ide', false],
+  ['ask', false],
 ];
 
 describe('golden HTML', () => {

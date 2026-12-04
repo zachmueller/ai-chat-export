@@ -1,7 +1,15 @@
 // Change signals and tiers (docs/search.md "Reasons" and "Tiers"). Each signal is reported as
 // evidence (`reasons`), not just a score.
 import { applyPathMap } from '../config.js';
-import { filesWritten, iterBlocks, iterToolUses, resultText, type Conversation } from '../model.js';
+import {
+  decisionStrings,
+  filesWritten,
+  isDecision,
+  iterBlocks,
+  iterToolUses,
+  resultText,
+  type Conversation,
+} from '../model.js';
 import { commitWindow, repoRoots, type Commit, type GitChange } from './git.js';
 import { repoRelative } from './paths.js';
 
@@ -38,6 +46,7 @@ function* allText(c: Conversation): Generator<string> {
   for (const block of iterBlocks(c.turns)) {
     if (block.kind === 'text') yield block.text;
     else if (block.kind === 'toolUse') yield JSON.stringify(block.input) ?? '';
+    else if (isDecision(block)) yield* decisionStrings(block);
     else if (block.kind === 'toolResult') {
       for (const done of block.completions) {
         if (done.summary) yield done.summary;

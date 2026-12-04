@@ -9,6 +9,7 @@ import {
   HtmlRenderer,
   htmlProblems,
   isHumanTurn,
+  iterBlocks,
   iterToolUses,
   scrub,
   type Conversation,
@@ -19,6 +20,7 @@ import { findSessions } from '../src/core/search/find.js';
 import { tempDir } from './support/fixtures.js';
 
 const ENABLED = process.env.CHAT_EXPORT_REAL_DATA === '1';
+const DECISION_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 
 /** User text that still starts with a tag: a canary for harness markup the parser doesn't know. */
 function taggedUserText(c: Conversation): number {
@@ -48,6 +50,9 @@ describe.skipIf(!ENABLED)('real data', () => {
       let unsafe = 0;
       let calls = 0;
       let withoutResult = 0;
+      const decisions: Record<string, number> = {};
+      let decisionsLeftAsCalls = 0;
+      let denied = 0;
       let tagged = 0;
       let redactions = 0;
       let slowest = 0;
@@ -63,6 +68,14 @@ describe.skipIf(!ENABLED)('real data', () => {
           for (const use of iterToolUses(c)) {
             calls += 1;
             if (use.result === undefined) withoutResult += 1;
+            if (DECISION_TOOLS.has(use.name)) decisionsLeftAsCalls += 1;
+            if (use.approval === 'reject') denied += 1;
+          }
+          for (const b of iterBlocks(c.turns)) {
+            if (b.kind === 'ask' || b.kind === 'plan') {
+              const key = `${b.kind}:${b.outcome}`;
+              decisions[key] = (decisions[key] ?? 0) + 1;
+            }
           }
         } catch {
           failures += 1;
@@ -93,6 +106,10 @@ describe.skipIf(!ENABLED)('real data', () => {
         unsafe_html: unsafe,
         tool_calls: calls,
         without_result: withoutResult,
+        decisions: Object.fromEntries(Object.entries(decisions).sort()),
+        // A shape the parser didn't recognize falls back to an ordinary call: a drift canary.
+        decision_tools_left_as_calls: decisionsLeftAsCalls,
+        denied_by_human: denied,
         user_text_starting_with_a_tag: tagged,
         redactions,
         unknown_types: unknown ? Object.fromEntries([...unknown].sort()) : {},

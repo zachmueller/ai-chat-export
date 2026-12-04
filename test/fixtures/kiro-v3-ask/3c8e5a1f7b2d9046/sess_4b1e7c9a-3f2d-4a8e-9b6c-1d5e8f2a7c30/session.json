@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0.0",
+  "dataModelVersion": 1,
+  "id": "sess_4b1e7c9a-3f2d-4a8e-9b6c-1d5e8f2a7c30",
+  "title": "To-do CLI spec",
+  "agentMode": "spec",
+  "workspacePaths": [
+    "/home/user/todo"
+  ],
+  "rootPaths": [
+    "/home/user/todo"
+  ],
+  "createdAt": "2026-12-04T21:00:00.000Z",
+  "lastModifiedAt": "2026-12-04T21:00:30.000Z",
+  "modelId": "auto",
+  "status": "idle"
+}

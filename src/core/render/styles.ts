@@ -16,6 +16,7 @@ export const CSS = String.raw`
   --accent-success: #1a7f37;
   --accent-error: #cf222e;
   --accent-warning: #9a6700;
+  --bg-user: #ddf4ff;
   --radius: 8px;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -35,6 +36,7 @@ export const CSS = String.raw`
     --accent-success: #3fb950;
     --accent-error: #f85149;
     --accent-warning: #d29922;
+    --bg-user: #0f2340;
   }
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -167,10 +169,38 @@ details.agent-work > .details-body .message-content { font-size: 0.97em; }
 .work-text { padding: 2px 0; }
 .loop .message { margin-bottom: 0; }
 .tool-approval { font-size: 0.85em; color: var(--text-muted); flex: none; }
-.notice-approval { border-left-color: var(--accent-success); }
+.notice-approval { border-left-color: var(--accent-user); background: var(--bg-user); color: var(--text); }
+
+/* Human decisions inside agent loops */
+.outline-decisions { list-style: none; padding-left: 0.4em; font-size: 0.92em; }
+.outline-decisions li::before { content: "↳ "; color: var(--text-muted); }
+.outline-decisions a { color: var(--text-muted); }
+.decision { padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent-user); border-radius: var(--radius); background: var(--bg); }
+.decision > * + * { margin-top: 10px; }
+.decision-role { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.ask-question > * + * { margin-top: 6px; }
+.ask-question + .ask-question { border-top: 1px solid var(--border); padding-top: 10px; }
+.ask-header { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-muted); }
+.ask-text { font-weight: 600; }
+.ask-options { list-style: none; font-size: 0.95em; }
+.ask-option { position: relative; padding: 1px 0 1px 1.6em; overflow-wrap: anywhere; }
+.ask-marker { position: absolute; left: 0; color: var(--text-muted); }
+.ask-chosen > .ask-marker, .ask-chosen > .ask-label { color: var(--accent-user); font-weight: 600; }
+.ask-typed { color: var(--accent-user); white-space: pre-wrap; }
+.ask-tag { font-size: 0.75em; margin-left: 8px; padding: 0 6px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-muted); }
+.ask-tag-chosen { border-color: var(--accent-user); color: var(--accent-user); }
+.ask-description { font-size: 0.85em; color: var(--text-muted); }
+.ask-suboptions { margin-top: 2px; }
+details.ask-preview { margin-top: 4px; }
+.decision-answer { padding: 8px 12px; border-radius: 6px; background: var(--bg-user); overflow-wrap: anywhere; }
+.decision-label { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-user); margin-right: 8px; }
+.decision-reason { white-space: pre-wrap; margin-top: 4px; }
+.decision-row { padding: 6px 12px; font-size: 0.85em; border-left: 3px solid var(--accent-user); background: var(--bg-user); border-radius: 0 6px 6px 0; overflow-wrap: anywhere; }
+.decision-row code { font-size: 0.95em; }
+.decision-summary { font-family: var(--font-mono); color: var(--text-muted); }
 
 @media print {
   details > summary::before { display: none; }
-  .message { break-inside: avoid-page; }
+  .message, .decision { break-inside: avoid-page; }
 }
 `;

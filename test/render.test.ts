@@ -9,11 +9,13 @@ import {
   type RenderOptions,
 } from '../src/core/render/html.js';
 import {
+  ask,
   compaction,
   context,
   conversationForTest,
   image,
   notice,
+  planDecision,
   promptOutline,
   slashCommand,
   text,
@@ -201,6 +203,170 @@ describe('user-first layout', () => {
     const html = rendered(c);
     expect(html).toContain('<dt>Prompts</dt><dd>1</dd>');
     expect(agentWork(html)).toContain('for a call not in this conversation');
+  });
+});
+
+function decisionConversation(): Conversation {
+  const format = {
+    text: 'Which **format**?',
+    header: 'Format',
+    multiSelect: false,
+    answer: 'YAML',
+    options: [
+      { label: 'JSON', description: 'Matches the manifest.', chosen: false },
+      { label: 'YAML', chosen: true, preview: '+--+\n|  |' },
+    ],
+  };
+  const flag = {
+    text: 'Where should the flag live?',
+    multiSelect: true,
+    answer: 'CLI flag, both please',
+    other: 'both please',
+    notes: 'Keep it short',
+    options: [
+      { label: 'CLI flag', chosen: true },
+      { label: 'Config file', chosen: false },
+    ],
+  };
+  const denied = {
+    ...toolUse('b1', 'Bash', { command: 'git push' }),
+    result: toolResult('b1', [text('rejected')], true),
+    approval: 'reject',
+    approvalReason: 'Not on main',
+  };
+  const always = {
+    ...toolUse('b2', 'execute_bash', { command: 'ls' }),
+    result: toolResult('b2', [text('a.txt')]),
+    approval: 'always-accept',
+  };
+  const once = {
+    ...toolUse('b3', 'execute_bash', { command: 'pwd' }),
+    result: toolResult('b3', [text('/repo')]),
+    approval: 'accept',
+  };
+  return conversationForTest({
+    turns: [
+      turn('u1', 'user', [text('Add an export option')]),
+      turn('a1', 'assistant', [
+        text('Checking.'),
+        toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
+        ask('k1', [format, flag], 'answered'),
+        text('Writing it.'),
+      ]),
+      turn('a2', 'assistant', [
+        planDecision('p1', '# Plan\n\nWrite YAML.', 'rejected', 'Two commits'),
+      ]),
+      turn('a3', 'assistant', [denied, always, once, text('Done.')]),
+      turn('u2', 'user', [text('Again')]),
+      turn('a4', 'assistant', [ask('k2', [{ ...format, options: [] }], 'dismissed')]),
+      turn('a5', 'assistant', [planDecision('p2', '', 'approved')]),
+    ],
+  });
+}
+
+describe('human decisions', () => {
+  const c = decisionConversation();
+  const html = rendered(c);
+
+  it('shows questions and answers outside agent work, every option listed', () => {
+    const card = html.split('<section class="decision decision-ask" id="decision-1">', 2)[1] ?? '';
+    expect(card).not.toBe('');
+    expect(agentWork(html)).not.toContain('decision-ask');
+    expect(card).toContain('<div class="ask-header">Format</div>');
+    expect(card).toContain('<strong>format</strong>');
+    expect(card).toContain(
+      '<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">JSON</span><div class="ask-description">Matches the manifest.</div></li>',
+    );
+    expect(card).toContain(
+      '<li class="ask-option ask-chosen"><span class="ask-marker">◉</span><span class="ask-label">YAML</span><span class="ask-tag ask-tag-chosen">chosen</span>',
+    );
+    expect(card).toContain('<summary>Preview</summary>');
+    expect(card).toContain(
+      '<span class="ask-label">Other: </span><span class="ask-typed">both please</span>',
+    );
+    expect(card).toContain(
+      '<div class="decision-answer"><span class="decision-label">User answered</span>YAML</div>',
+    );
+    expect(card).toContain(
+      '<span class="decision-label">User answered</span>CLI flag, both please<div class="decision-reason">Note: Keep it short</div>',
+    );
+    // Text before the question is agent work; text after it is the final answer.
+    expect(html.indexOf('Checking.')).toBeLessThan(html.indexOf('id="decision-1"'));
+  });
+
+  it('shows plan decisions with the plan collapsed and the reason visible', () => {
+    expect(html).toContain('<section class="decision decision-plan" id="decision-2">');
+    expect(html).toContain('<summary>Proposed plan · 4 words</summary>');
+    expect(html).toContain(
+      '<span class="decision-label">User rejected the plan</span><div class="decision-reason">Two commits</div>',
+    );
+    expect(html).toContain('<span class="decision-label">User approved the plan</span></div>');
+    expect(html).toContain('<span class="decision-label">User dismissed the question</span>');
+  });
+
+  it('shows denials and "always" choices as a line, one-off approvals only as a badge', () => {
+    expect(html).toContain(
+      '<div class="decision-row"><span class="decision-label">User denied</span><code>Bash</code> <span class="decision-summary">git push</span><div class="decision-reason">Not on main</div></div>',
+    );
+    expect(html).toContain(
+      '<span class="decision-label">User chose Always allow</span><code>execute_bash</code>',
+    );
+    expect(html).not.toContain('<code>execute_bash</code> <span class="decision-summary">pwd');
+    expect(html).toContain('<span class="tool-approval">always allowed</span>');
+  });
+
+  it('lists questions and plans in the outline under their prompt', () => {
+    expect(html).toContain(
+      '<li><a href="#prompt-1">Add an export option</a>\n<ul class="outline-decisions">\n' +
+        '<li><a href="#decision-1">answered: YAML; CLI flag, both please</a></li>\n' +
+        '<li><a href="#decision-2">plan rejected: Two commits</a></li>\n</ul></li>',
+    );
+    expect(html).toContain('<li><a href="#decision-3">question dismissed</a></li>');
+    expect(html).toContain('<li><a href="#decision-4">plan approved</a></li>');
+  });
+
+  it('leaves prompt numbering alone', () => {
+    expect([...html.matchAll(/ id="(prompt-[^"]*)"/g)].map((m) => m[1])).toEqual([
+      'prompt-1',
+      'prompt-2',
+    ]);
+    expect(userTurnCount(c)).toBe(2);
+  });
+
+  it('escapes every string in a question, a plan and a denial', () => {
+    const x = '<script>x</script>';
+    const q = {
+      text: x,
+      header: x,
+      multiSelect: false,
+      answer: x,
+      other: x,
+      notes: x,
+      options: [
+        {
+          label: x,
+          description: x,
+          preview: x,
+          chosen: true,
+          subOptionsLabel: x,
+          subOptions: [{ label: x, description: x, chosen: true }],
+        },
+      ],
+    };
+    const denied = { ...toolUse('b', x, { command: x }), approval: 'reject', approvalReason: x };
+    const hostile = conversationForTest({
+      turns: [
+        turn('u', 'user', [text('Go')]),
+        turn('a', 'assistant', [
+          ask('k', [q], 'answered'),
+          planDecision('p', x, 'rejected', x),
+          denied,
+        ]),
+      ],
+    });
+    const out = rendered(hostile);
+    expect(out).not.toContain('<script');
+    expect(out).toContain('&lt;script&gt;x&lt;/script&gt;');
   });
 });
 

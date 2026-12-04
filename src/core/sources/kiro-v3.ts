@@ -7,6 +7,9 @@
 import { readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type {
+  Ask,
+  AskOption,
+  AskSubOption,
   Block,
   Conversation,
   Format,
@@ -18,6 +21,7 @@ import type {
 } from '../model.js';
 import {
   allPaths,
+  ask,
   collapseWhitespace,
   context,
   DISPLAY_TITLE_LIMIT,
@@ -34,7 +38,17 @@ import {
 import type { SourceOptions, TranscriptSource } from './base.js';
 import { home, iterJsonl, readJson, statOrUndefined } from './base.js';
 import type { JsonObject } from './json.js';
-import { asArray, asNumber, asObject, asString, field, isObject, parseObject } from './json.js';
+import { matchAnswer, splitSubOptions } from './ask.js';
+import {
+  asArray,
+  asNumber,
+  asObject,
+  asString,
+  field,
+  isObject,
+  parseObject,
+  path,
+} from './json.js';
 import {
   b64decode,
   countUnknown,
@@ -236,6 +250,101 @@ function approvalKey(p: JsonObject): string | undefined {
   return nonEmpty(p.modelToolUseId) ?? nonEmpty(p.toolCallId);
 }
 
+const RESUMED = 'Response interrupted; Kiro resumed it';
+const QUESTION_KINDS = new Set(['question', 'requirements_question']);
+
+/** A `pending_interaction` that asks the human a question, not for permission. */
+function isQuestion(p: JsonObject): boolean {
+  const askKind = path(p, '_meta', 'kiro', 'askKind');
+  return p.interactionType === 'user_input' || QUESTION_KINDS.has(asString(askKind) ?? '');
+}
+
+/**
+ * Options are `{title, description?, recommended?, subOptionsLabel?, subOptions?}` for a
+ * question, `{optionId, name, kind}` on the approval-shaped rows, or plain strings.
+ */
+function askOption(value: unknown): AskOption | undefined {
+  if (typeof value === 'string') return { label: value, chosen: false };
+  if (!isObject(value)) return undefined;
+  const label = nonEmpty(value.title) ?? nonEmpty(value.name);
+  if (label === undefined) return undefined;
+  const o: AskOption = { label, chosen: false };
+  const description = nonEmpty(value.description);
+  if (description !== undefined) o.description = description;
+  if (value.recommended === true) o.recommended = true;
+  const subs: AskSubOption[] = [];
+  for (const s of asArray(value.subOptions) ?? []) {
+    const sub = nonEmpty(field(s, 'title'));
+    if (sub === undefined) continue;
+    const d = nonEmpty(field(s, 'description'));
+    subs.push(
+      d !== undefined
+        ? { label: sub, description: d, chosen: false }
+        : { label: sub, chosen: false },
+    );
+  }
+  if (subs.length > 0) {
+    o.subOptions = subs;
+    const subLabel = nonEmpty(value.subOptionsLabel);
+    if (subLabel !== undefined) o.subOptionsLabel = subLabel;
+  }
+  return o;
+}
+
+function askFromPending(id: string, p: JsonObject): Ask | undefined {
+  const question = asString(p.question);
+  if (question === undefined) return undefined;
+  const options = (asArray(p.options) ?? [])
+    .map(askOption)
+    .filter((o): o is AskOption => o !== undefined);
+  return ask(id, [{ text: question, multiSelect: false, options }], 'unanswered');
+}
+
+/**
+ * `outcome: "answered"` with `selectedOption` holding an option title, the title with chosen
+ * sub-options as `Title [Sub, Sub]`, or text the human typed. Any other outcome is a dismissal.
+ */
+function resolveAsk(block: Ask, p: JsonObject): void {
+  const q = block.questions[0];
+  if (q === undefined) return;
+  for (const o of q.options) {
+    o.chosen = false;
+    for (const s of o.subOptions ?? []) s.chosen = false;
+  }
+  delete q.answer;
+  delete q.other;
+  if (p.outcome !== 'answered') {
+    block.outcome = 'dismissed';
+    return;
+  }
+  block.outcome = 'answered';
+  const answer = asString(p.selectedOption);
+  if (answer === undefined) return;
+  q.answer = answer;
+  const labels = q.options.map((o) => o.label);
+  let at = labels.indexOf(answer);
+  let subs: string | undefined;
+  if (at < 0) {
+    const split = splitSubOptions(answer);
+    at = labels.indexOf(split.title);
+    subs = split.subs;
+  }
+  const chosen = q.options[at];
+  if (chosen === undefined) {
+    q.other = answer;
+    return;
+  }
+  chosen.chosen = true;
+  if (subs === undefined) return;
+  const subOptions = chosen.subOptions ?? [];
+  const match = matchAnswer(
+    subs,
+    subOptions.map((s) => s.label),
+  );
+  for (const i of match.chosen) (subOptions[i] as AskSubOption).chosen = true;
+  if (match.other !== undefined) q.other = match.other;
+}
+
 function isTurnApproval(p: JsonObject): boolean {
   const callId = p.toolCallId;
   const kiro = field(p._meta, 'kiro');
@@ -280,6 +389,8 @@ class LogParser {
   private messageTurns = new Map<string, Turn>();
   private lastUser: Turn | undefined;
   private readonly pendingSubagents = new Map<string, ToolUse>();
+  /** Questions to the human by `toolCallId`, waiting for their `interaction_resolved`. */
+  private readonly asks = new Map<string, Ask>();
 
   constructor(
     private readonly store: string,
@@ -335,6 +446,7 @@ class LogParser {
       case 'tool_result':
         return this.toolResult(rid, at, p);
       case 'pending_interaction':
+        if (isQuestion(p)) return this.question(rid, at, p);
         if (!isTurnApproval(p)) {
           const key = approvalKey(p);
           if (key && !this.approvals.has(key)) this.approvals.set(key, { resolved: false });
@@ -369,6 +481,12 @@ class LogParser {
   }
 
   private user(rid: string, at: Date | undefined, p: JsonObject): void {
+    // Kiro writes a `user` row of its own to resume an interrupted response. Nobody typed it.
+    if (nonEmpty(path(p, '_meta', 'kiro', 'syntheticUserMessageReason')) !== undefined) {
+      this.turns.push(turn(rid, 'system', at, [notice('interrupted', RESUMED)]));
+      this.messageTurns = new Map();
+      return;
+    }
     const blocks: Block[] = [];
     let content = p.content;
     if (Array.isArray(content)) {
@@ -472,7 +590,24 @@ class LogParser {
     }
   }
 
+  /**
+   * A question the agent put to the human (`user_input`). Kiro writes no tool call for it, only
+   * the interaction rows, so it goes where it was asked: the current assistant turn.
+   */
+  private question(rid: string, at: Date | undefined, p: JsonObject): void {
+    const id = nonEmpty(p.toolCallId) ?? rid;
+    const block = askFromPending(id, p);
+    if (block === undefined) return;
+    this.asks.set(id, block);
+    this.assistantTurn(undefined, rid, at).blocks.push(block);
+  }
+
   private resolved(rid: string, at: Date | undefined, p: JsonObject): void {
+    const asked = this.asks.get(nonEmpty(p.toolCallId) ?? '');
+    if (asked !== undefined) {
+      resolveAsk(asked, p);
+      return;
+    }
     const option = nonEmpty(p.selectedOption) ?? nonEmpty(p.outcome);
     if (isTurnApproval(p)) {
       // Approval of the turn's file edits as a whole ("Review changes"), tied to no call.

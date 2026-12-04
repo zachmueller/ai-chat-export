@@ -35,6 +35,7 @@ import {
   truncate,
 } from '../model.js';
 import type { SourceOptions, TranscriptSource } from './base.js';
+import { askFrom, humanDenial, planFrom } from './claude-decisions.js';
 import { b64decode, isSafeId } from './common.js';
 import { LoadedFile, cacheHome, home, iterJsonl, readJson, statOrUndefined } from './base.js';
 import * as markup from './claude-markup.js';
@@ -51,6 +52,8 @@ const EDIT_TOOLS: Record<string, string> = {
   Write: 'file_path',
   NotebookEdit: 'notebook_path',
 };
+
+const INTERRUPTED_FOR_TOOL_USE = '[Request interrupted by user for tool use]';
 
 // `api-request*` records are a large share of the bytes and never part of the conversation.
 const skipApiRequest = (head: string): boolean => head.includes('"type":"api-request');
@@ -268,6 +271,8 @@ class TurnBuilder {
   private updatedAt: Date | undefined;
   private readonly agentIdsByTool: Map<string, string>;
   private fallback = 0;
+  /** The last assistant message had a call the human denied, and the export shows it. */
+  private denialShown = false;
 
   constructor(
     private readonly file: RecordFile,
@@ -356,6 +361,7 @@ class TurnBuilder {
     }
     const tid = this.id(record);
     const ts = parseTimestamp(record.timestamp);
+    this.denialShown = false;
 
     if (record.isApiErrorMessage === true) {
       const lines: string[] = [];
@@ -384,11 +390,34 @@ class TurnBuilder {
         } else if (kind === 'tool_use') {
           const useId = asString(block.id);
           if (useId === undefined) continue;
-          const use = toolUse(useId, asString(block.name) ?? 'tool', block.input ?? null);
+          const name = asString(block.name) ?? 'tool';
           const found = this.file.toolResults.get(useId);
+          const resultRecord = found ? (this.file.records[found[0]] ?? {}) : undefined;
+          // Rule 10: the human's answers and plan decisions get their own blocks.
+          const decision =
+            name === 'AskUserQuestion'
+              ? askFrom(useId, block.input, found?.[1], resultRecord)
+              : name === 'ExitPlanMode'
+                ? planFrom(useId, block.input, found?.[1], resultRecord)
+                : undefined;
+          if (decision !== undefined) {
+            this.paired.add(useId);
+            if (decision.outcome === 'dismissed' || decision.outcome === 'rejected') {
+              this.denialShown = true;
+            }
+            blocks.push(decision);
+            continue;
+          }
+          const use = toolUse(useId, name, block.input ?? null);
           if (found) {
-            const [at, resultBlock] = found;
-            use.result = this.toolResult(resultBlock, this.file.records[at] ?? {});
+            const [, resultBlock] = found;
+            use.result = this.toolResult(resultBlock, resultRecord ?? {});
+            const denial = humanDenial(resultBlock, resultRecord ?? {});
+            if (denial !== undefined) {
+              use.approval = 'reject';
+              if (denial.reason !== undefined) use.approvalReason = denial.reason;
+              this.denialShown = true;
+            }
           }
           use.filesWritten = filesWrittenBy(use);
           this.paired.add(useId);
@@ -468,7 +497,9 @@ class TurnBuilder {
     switch (c.kind) {
       case 'prompt':
         if (c.text.startsWith('[Request interrupted by user')) {
-          notices.push(notice('interrupted', c.text));
+          // Rule 10: after a denial the export already shows, this marker says nothing more.
+          const afterDenial = this.denialShown && c.text === INTERRUPTED_FOR_TOOL_USE;
+          if (!afterDenial) notices.push(notice('interrupted', c.text));
         } else {
           userBlocks.push(textBlock(c.text));
           this.firstPrompt ||= c.text;

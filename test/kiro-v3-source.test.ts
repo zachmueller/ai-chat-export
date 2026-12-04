@@ -449,6 +449,44 @@ describe('MCP tools loaded on demand', () => {
   });
 });
 
+describe('questions and decisions', () => {
+  // Hand-written after a Kiro IDE 1.6.42 spec session and kiro-cli 3.8.2 (docs/transcript-formats.md).
+  function loadAsk(): { source: KiroV3Source; c: Conversation } {
+    const source = new KiroV3Source({ root: copyFixture('kiro-v3-ask') });
+    const [summary] = source.listSessions();
+    if (summary === undefined) throw new Error('no session');
+    return { source, c: source.load(summary) };
+  }
+
+  it('reads questions, answers, denials, and a resumed response', () => {
+    const { source, c } = loadAsk();
+    expect(describeTurns(c.turns)).toEqual([
+      'user: text(Create a spec for a to-do CLI.)',
+      'assistant: thinking(, nil) | ask(toolu_bdrk_01Question0001 → answered: Build a Feature) | ask(toolu_bdrk_01Question0002 → answered: Technical Design [High-Level Design]) | ask(toolu_bdrk_01Question0003 → answered: other "Rust, please") | ask(toolu_bdrk_01Question0004 → dismissed: -) | ask(toolu_bdrk_01Question0005 → unanswered: -)',
+      'assistant: tool(execute_bash t1 → error text(Output:\nThe user rejected this tool call.\n\nExit Code: -1)) [approval reject] | tool(execute_bash t2 → text(Output:\nnote.txt\n\nExit Code: 0)) [approval always-accept]',
+      // Kiro's own "continue" row is not a prompt.
+      'system: notice(interrupted: Response interrupted; Kiro resumed it)',
+      'assistant: text(The spec is written.)',
+    ]);
+    expect(userTurnCount(c)).toBe(1);
+    expect(source.unknownTypes.size).toBe(0);
+
+    const second = c.turns[1]?.blocks[2];
+    if (second?.kind !== 'ask') throw new Error('not an ask');
+    const design = second.questions[0]?.options[1];
+    expect(design?.chosen).toBe(true);
+    expect(design?.subOptionsLabel).toBe('Select the artifacts to include:');
+    expect(design?.subOptions?.map((s) => [s.label, s.chosen])).toEqual([
+      ['High-Level Design', true],
+      ['Low-Level Design', false],
+    ]);
+    const first = c.turns[1]?.blocks[1];
+    if (first?.kind !== 'ask') throw new Error('not an ask');
+    expect(first.questions[0]?.text).toBe('**Is this a new feature or a bug fix?**');
+    expect(first.questions[0]?.options[0]).toMatchObject({ recommended: true, chosen: true });
+  });
+});
+
 describe('robustness', () => {
   it('skips malformed lines and unknown payloads', () => {
     const log = join(root, WORKSPACE, CLI, 'messages.jsonl');

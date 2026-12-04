@@ -7,16 +7,23 @@
 // Layout: header, a numbered prompt outline, then each human turn full width and expanded. Each
 // agent loop (everything between two human turns) shows its final assistant text expanded; the
 // work before it sits in one collapsed "Agent work" `<details>`. Compaction markers,
-// interruptions, task events and approvals always show.
+// interruptions, task events and approvals always show. So does every decision the human made
+// inside a loop: a question they answered, a plan they approved or rejected, a tool call they
+// denied, an "always" permission choice. Questions and plans are also listed in the outline.
 
 import type {
+  Ask,
+  AskOption,
+  AskQuestion,
   Block,
   Compaction,
   Conversation,
+  Decision,
   Format,
   Image,
   Notice,
   NoticeKind,
+  PlanDecision,
   SavedOutput,
   Subagent,
   TaskCompletion,
@@ -24,7 +31,16 @@ import type {
   ToolUse,
   Turn,
 } from '../model.js';
-import { FORMAT_NAMES, iterBlocks, numberedPrompts, prettyJson, truncate } from '../model.js';
+import {
+  FORMAT_NAMES,
+  answerLine,
+  decisionLine,
+  isDecision,
+  iterBlocks,
+  numberedPrompts,
+  prettyJson,
+  truncate,
+} from '../model.js';
 import { VERSION } from '../version.js';
 import { escape, render as markdown } from './markdown.js';
 import { CSS } from './styles.js';
@@ -124,6 +140,8 @@ interface Entry {
 
 class Builder {
   private readonly reference: Date | undefined;
+  /** Top-level decisions, numbered from 1 for their `decision-<k>` ids. Not bundle contract. */
+  private readonly decisionIds = new Map<Block, number>();
 
   constructor(
     private readonly o: RenderOptions,
@@ -131,6 +149,11 @@ class Builder {
     private readonly c: Conversation,
   ) {
     this.reference = c.startedAt;
+    for (const turn of c.turns) {
+      for (const block of turn.blocks) {
+        if (isDecision(block)) this.decisionIds.set(block, this.decisionIds.size + 1);
+      }
+    }
   }
 
   // Document ------------------------------------------------------------------------------
@@ -191,12 +214,37 @@ class Builder {
     return overlap.charAt(0).toUpperCase() + overlap.slice(1);
   }
 
+  /** Each prompt, with the questions and plans the human answered in the loop after it. */
   outline(prompts: { n: number; turn: Turn }[]): string {
-    if (prompts.length === 0) return '';
+    if (prompts.length === 0 && this.decisionIds.size === 0) return '';
+    const numbers = new Map(prompts.map(({ n, turn }) => [turn, n]));
+    const before: Decision[] = [];
+    const after = new Map<number, Decision[]>();
+    let current: number | undefined;
+    for (const turn of this.c.turns) {
+      const n = numbers.get(turn);
+      if (n !== undefined) current = n;
+      for (const block of turn.blocks) {
+        if (!isDecision(block)) continue;
+        if (current === undefined) before.push(block);
+        else after.set(current, [...(after.get(current) ?? []), block]);
+      }
+    }
     const items = prompts.map(
-      ({ n, turn }) => `<li><a href="#prompt-${n}">${escape(firstLine(turn))}</a></li>`,
+      ({ n, turn }) =>
+        `<li><a href="#prompt-${n}">${escape(firstLine(turn))}</a>${this.outlineDecisions(after.get(n) ?? [])}</li>`,
     );
-    return `<nav class="outline">\n<h2>Prompts</h2>\n<ol>\n${items.join('\n')}\n</ol>\n</nav>\n`;
+    const list = items.length > 0 ? `<ol>\n${items.join('\n')}\n</ol>\n` : '';
+    return `<nav class="outline">\n<h2>Prompts</h2>\n${this.outlineDecisions(before)}${list}</nav>\n`;
+  }
+
+  outlineDecisions(decisions: Decision[]): string {
+    if (decisions.length === 0) return '';
+    const items = decisions.map((d) => {
+      const line = escape(truncate(decisionLine(d), OUTLINE_LIMIT));
+      return `<li><a href="#decision-${this.decisionIds.get(d) ?? 0}">${line}</a></li>`;
+    });
+    return `\n<ul class="outline-decisions">\n${items.join('\n')}\n</ul>`;
   }
 
   // Top level: human turns and agent loops ------------------------------------------------
@@ -266,6 +314,14 @@ class Builder {
       if (i === final) {
         flush();
         out.push(this.finalText(entry));
+      } else if (isDecision(block)) {
+        flush();
+        out.push(this.decision(block, entry.turn.timestamp));
+      } else if (block.kind === 'toolUse' && isVisibleApproval(block)) {
+        // The call stays in agent work; the human's choice shows right after it.
+        chunk.push(entry);
+        flush();
+        out.push(this.approvalRow(block));
       } else if (
         entry.turn.role === 'system' ||
         block.kind === 'compaction' ||
@@ -422,7 +478,107 @@ class Builder {
       case 'compaction':
       case 'notice':
         return this.systemBlock(block);
+      case 'ask':
+      case 'plan':
+        return this.decision(block, undefined);
     }
+  }
+
+  // Human decisions -----------------------------------------------------------------------
+
+  decision(block: Decision, at: Date | undefined): string {
+    const k = this.decisionIds.get(block);
+    const id = k !== undefined ? ` id="decision-${k}"` : '';
+    const body = block.kind === 'ask' ? this.askBody(block) : this.planBody(block);
+    const role = block.kind === 'ask' ? 'Agent asked' : 'Agent proposed a plan';
+    return (
+      `<section class="decision decision-${block.kind}"${id}>\n` +
+      `<div class="decision-role">${role}${this.timestamp(at)}</div>\n${body}</section>\n`
+    );
+  }
+
+  askBody(block: Ask): string {
+    let html = block.questions.map((q) => this.question(q, block.outcome)).join('');
+    if (block.outcome === 'dismissed') {
+      html += answer('User dismissed the question', '');
+    } else if (block.outcome === 'unanswered') {
+      html += '<div class="tool-note">No answer was recorded.</div>\n';
+    }
+    return html;
+  }
+
+  question(q: AskQuestion, outcome: Ask['outcome']): string {
+    let html = '<div class="ask-question">\n';
+    if (q.header) html += `<div class="ask-header">${escape(q.header)}</div>\n`;
+    html += `<div class="message-content ask-text">\n${markdown(q.text)}</div>\n`;
+    const items = q.options.map((o) => this.option(o, q.multiSelect));
+    if (q.other !== undefined) {
+      items.push(
+        `<li class="ask-option ask-chosen"><span class="ask-marker">${marker(q.multiSelect, true)}</span>` +
+          `<span class="ask-label">Other: </span><span class="ask-typed">${escape(q.other)}</span>` +
+          `<span class="ask-tag ask-tag-chosen">typed</span></li>`,
+      );
+    }
+    if (items.length > 0) html += `<ul class="ask-options">\n${items.join('\n')}\n</ul>\n`;
+    if (outcome === 'answered') {
+      let detail = escape(answerLine(q) || '(no answer)');
+      if (q.notes) detail += `<div class="decision-reason">Note: ${escape(q.notes)}</div>`;
+      html += answer('User answered', detail);
+    }
+    return `${html}</div>\n`;
+  }
+
+  option(o: AskOption, multiSelect: boolean): string {
+    const cls = o.chosen ? 'ask-option ask-chosen' : 'ask-option';
+    let html = `<li class="${cls}"><span class="ask-marker">${marker(multiSelect, o.chosen)}</span><span class="ask-label">${escape(o.label)}</span>`;
+    if (o.chosen) html += '<span class="ask-tag ask-tag-chosen">chosen</span>';
+    if (o.recommended) html += '<span class="ask-tag">recommended</span>';
+    if (o.description) html += `<div class="ask-description">${escape(o.description)}</div>`;
+    if (o.preview) html += details('Preview', this.pre(o.preview, 'tool-output'), 'ask-preview');
+    if (o.subOptions && o.subOptions.length > 0) {
+      if (o.subOptionsLabel) {
+        html += `<div class="ask-description">${escape(o.subOptionsLabel)}</div>`;
+      }
+      const subs = o.subOptions.map((s) => {
+        const sc = s.chosen ? 'ask-option ask-chosen' : 'ask-option';
+        let li = `<li class="${sc}"><span class="ask-marker">${marker(true, s.chosen)}</span><span class="ask-label">${escape(s.label)}</span>`;
+        if (s.chosen) li += '<span class="ask-tag ask-tag-chosen">chosen</span>';
+        if (s.description) li += `<div class="ask-description">${escape(s.description)}</div>`;
+        return `${li}</li>`;
+      });
+      html += `<ul class="ask-options ask-suboptions">\n${subs.join('\n')}\n</ul>`;
+    }
+    return `${html}</li>`;
+  }
+
+  planBody(block: PlanDecision): string {
+    let html = '';
+    if (block.plan.trim()) {
+      const words = block.plan.split(/\s+/u).filter(Boolean).length;
+      html += details(
+        `Proposed plan · ${plural(words, 'word')}`,
+        `<div class="message-content">\n${markdown(block.plan)}</div>\n`,
+        'plan-body',
+      );
+    }
+    if (block.outcome === 'unanswered') {
+      return `${html}<div class="tool-note">No answer was recorded.</div>\n`;
+    }
+    const reason = block.reason ? `<div class="decision-reason">${escape(block.reason)}</div>` : '';
+    return html + answer(`User ${block.outcome} the plan`, reason);
+  }
+
+  /** A denied call, or an "always" permission choice, as one line after its call. */
+  approvalRow(use: ToolUse): string {
+    const words = APPROVAL_ROWS[use.approval?.toLowerCase() ?? ''] ?? 'User answered';
+    const summary = oneLine(use);
+    const what =
+      `<code>${escape(use.name)}</code>` +
+      (summary ? ` <span class="decision-summary">${escape(summary)}</span>` : '');
+    const reason = use.approvalReason
+      ? `<div class="decision-reason">${escape(use.approvalReason)}</div>`
+      : '';
+    return `<div class="decision-row"><span class="decision-label">${words}</span>${what}${reason}</div>\n`;
   }
 
   systemBlock(block: Block): string {
@@ -473,6 +629,9 @@ class Builder {
     if (!isEmptyInput(use.input)) {
       const input = typeof use.input === 'string' ? use.input : prettyJson(use.input);
       body += label('Input') + this.pre(input, 'tool-input');
+    }
+    if (use.approvalReason) {
+      body += label('Reason given') + this.pre(use.approvalReason, 'tool-output');
     }
     if (use.result !== undefined) body += this.resultBody(use.result);
     else body += '<div class="tool-note">No result was recorded.</div>\n';
@@ -760,7 +919,33 @@ const APPROVAL_LABELS: Partial<Record<string, string>> = {
   accepted: 'approved',
   reject: 'rejected',
   rejected: 'rejected',
+  'always-accept': 'always allowed',
+  'always-reject': 'always denied',
+  'no answer': 'not answered',
 };
+
+/** Permission answers that show as their own line after the call, not only as its badge. */
+const APPROVAL_ROWS: Partial<Record<string, string>> = {
+  reject: 'User denied',
+  rejected: 'User denied',
+  'always-reject': 'User chose Always deny',
+  'always-accept': 'User chose Always allow',
+};
+
+function isVisibleApproval(use: ToolUse): boolean {
+  return use.approval !== undefined && APPROVAL_ROWS[use.approval.toLowerCase()] !== undefined;
+}
+
+/** A filled or empty radio button or checkbox, so the choice doesn't rest on colour alone. */
+function marker(multiSelect: boolean, chosen: boolean): string {
+  if (multiSelect) return chosen ? '☑' : '☐';
+  return chosen ? '◉' : '○';
+}
+
+/** The human's side of a decision: a label in the user colour, then the detail (already HTML). */
+function answer(labelText: string, detailHtml: string): string {
+  return `<div class="decision-answer"><span class="decision-label">${escape(labelText)}</span>${detailHtml}</div>\n`;
+}
 
 function approvalLabel(approval: string): string {
   return APPROVAL_LABELS[approval.toLowerCase()] ?? approval;

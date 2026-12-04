@@ -2,7 +2,7 @@
 // match the Python engine's `describe` (and the Swift tests before it), so parse-level
 // expectations carry over unchanged.
 
-import type { Block, ToolResult, Turn } from './model.js';
+import { chosenLabels, type Block, type ToolResult, type Turn } from './model.js';
 
 export function describeTurn(turn: Turn): string {
   return `${turn.role}: ${turn.blocks.map(describeBlock).join(' | ')}`;
@@ -22,7 +22,8 @@ export function describeBlock(block: Block): string {
       return `image(${block.mediaType}, ${block.data.length} bytes)`;
     case 'toolUse': {
       const result = block.result !== undefined ? describeResult(block.result) : 'no result';
-      const approval = block.approval ? ` [approval ${block.approval}]` : '';
+      const reason = block.approvalReason !== undefined ? ` "${block.approvalReason}"` : '';
+      const approval = block.approval ? ` [approval ${block.approval}${reason}]` : '';
       return `tool(${block.name} ${block.id} → ${result})${approval}`;
     }
     case 'toolResult':
@@ -35,6 +36,19 @@ export function describeBlock(block: Block): string {
       return `notice(${block.notice}: ${block.text})`;
     case 'context':
       return `context(${block.title}${block.detail !== undefined ? `: ${block.detail}` : ''})`;
+    case 'ask': {
+      const answers = block.questions.map((q) => {
+        const parts = chosenLabels(q);
+        if (q.other !== undefined) parts.push(`other "${q.other}"`);
+        if (q.notes !== undefined) parts.push(`notes "${q.notes}"`);
+        return parts.join(' + ') || '-';
+      });
+      return `ask(${block.id} → ${block.outcome}: ${answers.join(' ; ')})`;
+    }
+    case 'plan': {
+      const reason = block.reason !== undefined ? ` "${block.reason}"` : '';
+      return `plan(${block.id} → ${block.outcome}${reason})`;
+    }
   }
 }
 

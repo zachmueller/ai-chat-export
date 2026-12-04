@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="generator" content="ai-chat-export 0.3.0">
+<title>Ask me about the export</title>
+<style>
+
+:root {
+  --bg: #ffffff;
+  --bg-secondary: #f6f8fa;
+  --bg-code: #f0f2f5;
+  --text: #1f2328;
+  --text-muted: #656d76;
+  --border: #d0d7de;
+  --accent-user: #0969da;
+  --accent-assistant: #1a7f37;
+  --accent-tool: #8250df;
+  --accent-success: #1a7f37;
+  --accent-error: #cf222e;
+  --accent-warning: #9a6700;
+  --bg-user: #ddf4ff;
+  --radius: 8px;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --bg-secondary: #161b22;
+    --bg-code: #1c2128;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --border: #30363d;
+    --accent-user: #58a6ff;
+    --accent-assistant: #3fb950;
+    --accent-tool: #bc8cff;
+    --accent-success: #3fb950;
+    --accent-error: #f85149;
+    --accent-warning: #d29922;
+    --bg-user: #0f2340;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); font-size: 15px; line-height: 1.6; color: var(--text); background: var(--bg); }
+.container { max-width: 860px; margin: 0 auto; padding: 32px 24px; }
+code, pre { font-family: var(--font-mono); }
+a { color: var(--accent-user); }
+
+/* Header and footer */
+.conversation-header { margin-bottom: 32px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.conversation-header h1 { font-size: 1.6em; font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+.meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; color: var(--text-muted); font-size: 0.85em; }
+.meta dt { font-weight: 600; }
+.meta dd { overflow-wrap: anywhere; }
+.conversation-footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 0.82em; color: var(--text-muted); }
+
+/* Message blocks */
+.message { margin-bottom: 24px; padding: 16px; border-radius: var(--radius); border: 1px solid var(--border); }
+.message-role { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+.message-model, .message-timestamp { font-size: 0.95em; color: var(--text-muted); font-weight: 400; margin-left: 8px; text-transform: none; letter-spacing: normal; }
+.message-user { background: var(--bg); }
+.message-user > .message-role { color: var(--accent-user); }
+.message-assistant { background: var(--bg-secondary); }
+.message-assistant > .message-role { color: var(--accent-assistant); }
+.message > * + * { margin-top: 8px; }
+
+/* Markdown */
+.message-content { overflow-wrap: anywhere; }
+.message-content p, .message-content ul, .message-content ol, .message-content blockquote,
+.message-content table, .message-content pre, .message-content h1, .message-content h2,
+.message-content h3, .message-content h4, .message-content h5, .message-content h6 { margin: 0.6em 0; }
+.message-content > :first-child { margin-top: 0; }
+.message-content > :last-child { margin-bottom: 0; }
+.message-content h1 { font-size: 1.3em; }
+.message-content h2 { font-size: 1.2em; }
+.message-content h3 { font-size: 1.1em; }
+.message-content h4, .message-content h5, .message-content h6 { font-size: 1em; }
+.message-content pre { background: var(--bg-code); border-radius: 6px; padding: 12px; overflow-x: auto; font-size: 0.88em; }
+.message-content code { font-size: 0.9em; background: var(--bg-code); padding: 2px 5px; border-radius: 3px; }
+.message-content pre code { background: none; padding: 0; font-size: inherit; }
+.message-content ul, .message-content ol { padding-left: 1.5em; }
+.message-content li > ul, .message-content li > ol { margin: 0.2em 0; }
+.message-content li > p { margin: 0; }
+.message-content li > p + p { margin-top: 0.4em; }
+.message-content blockquote { border-left: 3px solid var(--border); padding-left: 12px; color: var(--text-muted); }
+.message-content table { border-collapse: collapse; display: block; overflow-x: auto; }
+.message-content th, .message-content td { border: 1px solid var(--border); padding: 6px 12px; text-align: left; }
+.message-content th { background: var(--bg-secondary); font-weight: 600; }
+.message-content hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
+pre.raw-html { white-space: pre-wrap; }
+.inline-image { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); }
+.image-placeholder { color: var(--text-muted); font-style: italic; }
+
+/* Collapsible sections */
+details { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg); }
+details + details { margin-top: 6px; }
+details summary { padding: 6px 12px; cursor: pointer; font-size: 0.85em; color: var(--text-muted); background: var(--bg-secondary); user-select: none; list-style: none; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+details summary::-webkit-details-marker { display: none; }
+details summary::before { content: "\25B6"; font-size: 0.7em; display: inline-block; transition: transform 0.15s ease; flex: none; }
+details[open] > summary::before { transform: rotate(90deg); }
+details .details-body { padding: 8px 12px; font-size: 0.92em; }
+details .details-body > * + * { margin-top: 8px; }
+details pre { background: var(--bg-code); border-radius: 4px; padding: 10px; overflow-x: auto; font-size: 0.88em; }
+pre.tool-input, pre.tool-output { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Thinking */
+pre.thinking-content { white-space: pre-wrap; font-family: inherit; font-size: 0.95em; opacity: 0.75; background: none; padding: 0; }
+.thinking-empty { font-size: 0.82em; color: var(--text-muted); font-style: italic; }
+
+/* Tool calls */
+details.tool-call { border-left: 3px solid var(--accent-tool); }
+details.tool-error { border-left-color: var(--accent-error); }
+.tool-name { font-weight: 600; font-family: var(--font-mono); color: var(--accent-tool); flex: none; }
+.tool-summary { font-family: var(--font-mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.tool-label { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.tool-note, .truncated-note { font-size: 0.82em; color: var(--text-muted); font-style: italic; }
+.context-note { font-size: 0.82em; color: var(--text-muted); margin: 4px 0; }
+div.context-note::before { content: "↳ "; }
+.truncated-note { margin-top: 4px !important; }
+.status-badge { font-size: 0.85em; padding: 0 8px; border-radius: 10px; font-weight: 500; flex: none; margin-left: auto; }
+.status-success { background: #dafbe1; color: #1a7f37; }
+.status-error { background: #ffebe9; color: #cf222e; }
+.status-pending { background: #fff8c5; color: #9a6700; }
+@media (prefers-color-scheme: dark) {
+  .status-success { background: #0d2818; color: #3fb950; }
+  .status-error { background: #2d0e0e; color: #f85149; }
+  .status-pending { background: #2d2200; color: #d29922; }
+}
+.completion { border-left: 2px solid var(--accent-success); padding-left: 10px; }
+.completion-summary { color: var(--text-muted); }
+
+/* Subagents */
+details.subagent { border-left: 3px solid var(--accent-assistant); }
+.subagent-conversation .message { margin-bottom: 12px; padding: 10px 12px; }
+.subagent-conversation .message:last-child { margin-bottom: 0; }
+
+/* Slash commands, compaction, and notices */
+.slash-command code { font-size: 0.9em; background: var(--bg-code); padding: 2px 8px; border-radius: 4px; color: var(--accent-tool); }
+.compaction { margin: 24px 0; }
+.compaction-divider { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.05em; }
+.compaction-divider::before, .compaction-divider::after { content: ""; flex: 1; border-top: 1px dashed var(--border); }
+.compaction details { margin-top: 8px; }
+.notice { margin: 0 0 16px; padding: 6px 12px; font-size: 0.85em; color: var(--text-muted); border-left: 3px solid var(--border); }
+details.notice { padding: 0; }
+.notice-interrupted { border-left-color: var(--accent-warning); }
+.notice-error { border-left-color: var(--accent-error); }
+.notice-task { border-left-color: var(--accent-tool); }
+.notice-label { font-weight: 600; text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.05em; margin-right: 6px; }
+
+/* User-first view */
+.container { max-width: 940px; }
+.outline { margin: 0 0 32px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); }
+.outline h2 { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 6px; }
+.outline ol { padding-left: 2.2em; font-size: 0.92em; }
+.outline li { overflow-wrap: anywhere; }
+.outline li + li { margin-top: 2px; }
+.outline a { text-decoration: none; }
+.outline a:hover { text-decoration: underline; }
+.turn-user { margin: 32px 0 12px; padding: 16px 18px; border: 2px solid var(--accent-user); border-radius: var(--radius); background: var(--bg); }
+.turn-user > .message-role { color: var(--accent-user); }
+.turn-user > * + * { margin-top: 8px; }
+.turn-number { color: var(--text-muted); font-weight: 400; margin-left: 4px; }
+.loop { margin: 0 0 12px 24px; }
+.loop > * + * { margin-top: 8px; }
+.loop-files { font-size: 0.82em; color: var(--text-muted); overflow-wrap: anywhere; }
+.loop-files code { font-size: 0.95em; background: var(--bg-code); padding: 1px 5px; border-radius: 3px; }
+details.agent-work { border-left: 3px solid var(--accent-assistant); }
+details.agent-work > summary { font-weight: 500; }
+details.agent-work > .details-body .message-content { font-size: 0.97em; }
+.work-text { padding: 2px 0; }
+.loop .message { margin-bottom: 0; }
+.tool-approval { font-size: 0.85em; color: var(--text-muted); flex: none; }
+.notice-approval { border-left-color: var(--accent-user); background: var(--bg-user); color: var(--text); }
+
+/* Human decisions inside agent loops */
+.outline-decisions { list-style: none; padding-left: 0.4em; font-size: 0.92em; }
+.outline-decisions li::before { content: "↳ "; color: var(--text-muted); }
+.outline-decisions a { color: var(--text-muted); }
+.decision { padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent-user); border-radius: var(--radius); background: var(--bg); }
+.decision > * + * { margin-top: 10px; }
+.decision-role { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.ask-question > * + * { margin-top: 6px; }
+.ask-question + .ask-question { border-top: 1px solid var(--border); padding-top: 10px; }
+.ask-header { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-muted); }
+.ask-text { font-weight: 600; }
+.ask-options { list-style: none; font-size: 0.95em; }
+.ask-option { position: relative; padding: 1px 0 1px 1.6em; overflow-wrap: anywhere; }
+.ask-marker { position: absolute; left: 0; color: var(--text-muted); }
+.ask-chosen > .ask-marker, .ask-chosen > .ask-label { color: var(--accent-user); font-weight: 600; }
+.ask-typed { color: var(--accent-user); white-space: pre-wrap; }
+.ask-tag { font-size: 0.75em; margin-left: 8px; padding: 0 6px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-muted); }
+.ask-tag-chosen { border-color: var(--accent-user); color: var(--accent-user); }
+.ask-description { font-size: 0.85em; color: var(--text-muted); }
+.ask-suboptions { margin-top: 2px; }
+details.ask-preview { margin-top: 4px; }
+.decision-answer { padding: 8px 12px; border-radius: 6px; background: var(--bg-user); overflow-wrap: anywhere; }
+.decision-label { font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-user); margin-right: 8px; }
+.decision-reason { white-space: pre-wrap; margin-top: 4px; }
+.decision-row { padding: 6px 12px; font-size: 0.85em; border-left: 3px solid var(--accent-user); background: var(--bg-user); border-radius: 0 6px 6px 0; overflow-wrap: anywhere; }
+.decision-row code { font-size: 0.95em; }
+.decision-summary { font-family: var(--font-mono); color: var(--text-muted); }
+
+@media print {
+  details > summary::before { display: none; }
+  .message, .decision { break-inside: avoid-page; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+<header class="conversation-header">
+<h1>Ask me about the export</h1>
+<dl class="meta">
+<dt>Harness</dt><dd>Claude Code</dd>
+<dt>Project</dt><dd><code>/tmp/demo</code></dd>
+<dt>Date</dt><dd>Nov 20, 2026, 9:00 AM UTC</dd>
+<dt>Model</dt><dd>claude-opus-5-5</dd>
+<dt>Prompts</dt><dd>4</dd>
+</dl>
+</header>
+<nav class="outline">
+<h2>Prompts</h2>
+<ol>
+<li><a href="#prompt-1">Ask me about the export</a>
+<ul class="outline-decisions">
+<li><a href="#decision-1">answered: YAML; Go, Rust, Python; Config file, but overridable from the CLI; Something plainer</a></li>
+<li><a href="#decision-2">question dismissed</a></li>
+</ul></li>
+<li><a href="#prompt-2">Now plan it</a>
+<ul class="outline-decisions">
+<li><a href="#decision-3">plan approved</a></li>
+<li><a href="#decision-4">plan rejected: Split it into two steps</a></li>
+<li><a href="#decision-5">plan rejected</a></li>
+</ul></li>
+<li><a href="#prompt-3">Run the commands</a></li>
+<li><a href="#prompt-4">Ask once more</a>
+<ul class="outline-decisions">
+<li><a href="#decision-6">question not answered</a></li>
+</ul></li>
+</ol>
+</nav>
+<main class="messages">
+<section class="turn-user" id="prompt-1">
+<div class="message-role">User<span class="turn-number">#1</span><time class="message-timestamp" datetime="2026-11-20T09:00:01.000Z">9:00 AM</time></div>
+<div class="message-content">
+<p>Ask me about the export</p>
+</div>
+</section>
+<section class="loop">
+<section class="decision decision-ask" id="decision-1">
+<div class="decision-role">Agent asked<time class="message-timestamp" datetime="2026-11-20T09:00:02.000Z">9:00 AM</time></div>
+<div class="ask-question">
+<div class="ask-header">Format</div>
+<div class="message-content ask-text">
+<p>Which format should it write?</p>
+</div>
+<ul class="ask-options">
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">JSON</span><div class="ask-description">Matches the manifest.</div></li>
+<li class="ask-option ask-chosen"><span class="ask-marker">◉</span><span class="ask-label">YAML</span><span class="ask-tag ask-tag-chosen">chosen</span><div class="ask-description">Easier to edit by hand.</div></li>
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">Both</span><div class="ask-description">Two files per export.</div></li>
+</ul>
+<div class="decision-answer"><span class="decision-label">User answered</span>YAML</div>
+</div>
+<div class="ask-question">
+<div class="ask-header">Languages</div>
+<div class="message-content ask-text">
+<p>Which languages do you use?</p>
+</div>
+<ul class="ask-options">
+<li class="ask-option"><span class="ask-marker">☐</span><span class="ask-label">TypeScript</span><div class="ask-description">Node or the browser.</div></li>
+<li class="ask-option ask-chosen"><span class="ask-marker">☑</span><span class="ask-label">Go, Rust</span><span class="ask-tag ask-tag-chosen">chosen</span><div class="ask-description">Compiled, one label with a comma.</div></li>
+<li class="ask-option ask-chosen"><span class="ask-marker">☑</span><span class="ask-label">Python</span><span class="ask-tag ask-tag-chosen">chosen</span><div class="ask-description">Scripts and services.</div></li>
+</ul>
+<div class="decision-answer"><span class="decision-label">User answered</span>Go, Rust, Python</div>
+</div>
+<div class="ask-question">
+<div class="ask-header">Flag</div>
+<div class="message-content ask-text">
+<p>Where should the flag live?</p>
+</div>
+<ul class="ask-options">
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">CLI flag</span><div class="ask-description">Per run.</div></li>
+<li class="ask-option ask-chosen"><span class="ask-marker">◉</span><span class="ask-label">Config file</span><span class="ask-tag ask-tag-chosen">chosen</span><div class="ask-description">Per project.</div></li>
+<li class="ask-option ask-chosen"><span class="ask-marker">◉</span><span class="ask-label">Other: </span><span class="ask-typed">but overridable from the CLI</span><span class="ask-tag ask-tag-chosen">typed</span></li>
+</ul>
+<div class="decision-answer"><span class="decision-label">User answered</span>Config file, but overridable from the CLI</div>
+</div>
+<div class="ask-question">
+<div class="ask-header">Layout</div>
+<div class="message-content ask-text">
+<p>Which layout?</p>
+</div>
+<ul class="ask-options">
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">Top nav</span><div class="ask-description">A bar across the top.</div><details class="ask-preview">
+<summary>Preview</summary>
+<div class="details-body">
+<pre class="tool-output">+------+
+| nav  |
++------+</pre>
+</div>
+</details>
+</li>
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">Sidebar</span><div class="ask-description">A column on the left.</div><details class="ask-preview">
+<summary>Preview</summary>
+<div class="details-body">
+<pre class="tool-output">+--+---+
+|  |   |
++--+---+</pre>
+</div>
+</details>
+</li>
+<li class="ask-option ask-chosen"><span class="ask-marker">◉</span><span class="ask-label">Other: </span><span class="ask-typed">Something plainer</span><span class="ask-tag ask-tag-chosen">typed</span></li>
+</ul>
+<div class="decision-answer"><span class="decision-label">User answered</span>Something plainer<div class="decision-reason">Note: Keep it simple</div></div>
+</div>
+</section>
+<section class="decision decision-ask" id="decision-2">
+<div class="decision-role">Agent asked<time class="message-timestamp" datetime="2026-11-20T09:00:04.000Z">9:00 AM</time></div>
+<div class="ask-question">
+<div class="ask-header">Format</div>
+<div class="message-content ask-text">
+<p>Which format should it write?</p>
+</div>
+<ul class="ask-options">
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">JSON</span><div class="ask-description">Matches the manifest.</div></li>
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">YAML</span><div class="ask-description">Easier to edit by hand.</div></li>
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">Both</span><div class="ask-description">Two files per export.</div></li>
+</ul>
+</div>
+<div class="decision-answer"><span class="decision-label">User dismissed the question</span></div>
+</section>
+</section>
+<section class="turn-user" id="prompt-2">
+<div class="message-role">User<span class="turn-number">#2</span><time class="message-timestamp" datetime="2026-11-20T09:00:07.000Z">9:00 AM</time></div>
+<div class="message-content">
+<p>Now plan it</p>
+</div>
+</section>
+<section class="loop">
+<details class="agent-work">
+<summary>Agent work · 1 tool call</summary>
+<div class="details-body">
+<details class="tool-call">
+<summary><span class="tool-name">AskUserQuestion</span></summary>
+<div class="details-body">
+<div class="tool-label">Input</div>
+<pre class="tool-input">{
+  &quot;question&quot;: &quot;A shape this version doesn&#39;t know&quot;
+}</pre>
+<div class="tool-label">Result</div>
+<pre class="tool-output">answered somehow</pre>
+</div>
+</details>
+</div>
+</details>
+<section class="decision decision-plan" id="decision-3">
+<div class="decision-role">Agent proposed a plan<time class="message-timestamp" datetime="2026-11-20T09:00:10.000Z">9:00 AM</time></div>
+<details class="plan-body">
+<summary>Proposed plan · 6 words</summary>
+<div class="details-body">
+<div class="message-content">
+<h1>Plan A</h1>
+<p>Write YAML, edited.</p>
+</div>
+</div>
+</details>
+<div class="decision-answer"><span class="decision-label">User approved the plan</span></div>
+</section>
+<section class="decision decision-plan" id="decision-4">
+<div class="decision-role">Agent proposed a plan<time class="message-timestamp" datetime="2026-11-20T09:00:12.000Z">9:00 AM</time></div>
+<details class="plan-body">
+<summary>Proposed plan · 3 words</summary>
+<div class="details-body">
+<div class="message-content">
+<h1>Plan B</h1>
+</div>
+</div>
+</details>
+<div class="decision-answer"><span class="decision-label">User rejected the plan</span><div class="decision-reason">Split it into two steps</div></div>
+</section>
+<section class="decision decision-plan" id="decision-5">
+<div class="decision-role">Agent proposed a plan<time class="message-timestamp" datetime="2026-11-20T09:00:14.000Z">9:00 AM</time></div>
+<details class="plan-body">
+<summary>Proposed plan · 3 words</summary>
+<div class="details-body">
+<div class="message-content">
+<h1>Plan C</h1>
+</div>
+</div>
+</details>
+<div class="decision-answer"><span class="decision-label">User rejected the plan</span></div>
+</section>
+</section>
+<section class="turn-user" id="prompt-3">
+<div class="message-role">User<span class="turn-number">#3</span><time class="message-timestamp" datetime="2026-11-20T09:00:17.000Z">9:00 AM</time></div>
+<div class="message-content">
+<p>Run the commands</p>
+</div>
+</section>
+<section class="loop">
+<details class="agent-work">
+<summary>Agent work · 1 tool call</summary>
+<div class="details-body">
+<details class="tool-call tool-error">
+<summary><span class="tool-name">Bash</span><span class="tool-summary">git push</span><span class="tool-approval">rejected</span><span class="status-badge status-error">error</span></summary>
+<div class="details-body">
+<div class="tool-label">Input</div>
+<pre class="tool-input">{
+  &quot;command&quot;: &quot;git push&quot;,
+  &quot;description&quot;: &quot;Push&quot;
+}</pre>
+<div class="tool-label">Reason given</div>
+<pre class="tool-output">Not on main</pre>
+<div class="tool-label">Error</div>
+<pre class="tool-output">The user doesn&#39;t want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user provided the following reason for the rejection:  Not on main</pre>
+</div>
+</details>
+</div>
+</details>
+<div class="decision-row"><span class="decision-label">User denied</span><code>Bash</code> <span class="decision-summary">git push</span><div class="decision-reason">Not on main</div></div>
+<details class="agent-work">
+<summary>Agent work · 2 tool calls</summary>
+<div class="details-body">
+<details class="tool-call tool-error">
+<summary><span class="tool-name">Bash</span><span class="tool-summary">rm -rf build</span><span class="status-badge status-error">error</span></summary>
+<div class="details-body">
+<div class="tool-label">Input</div>
+<pre class="tool-input">{
+  &quot;command&quot;: &quot;rm -rf build&quot;,
+  &quot;description&quot;: &quot;Clean&quot;
+}</pre>
+<div class="tool-label">Error</div>
+<pre class="tool-output">Permission for this tool use was denied by auto mode.</pre>
+</div>
+</details>
+<details class="tool-call tool-error">
+<summary><span class="tool-name">Bash</span><span class="tool-summary">npm test</span><span class="status-badge status-error">error</span></summary>
+<div class="details-body">
+<div class="tool-label">Input</div>
+<pre class="tool-input">{
+  &quot;command&quot;: &quot;npm test&quot;,
+  &quot;description&quot;: &quot;Test&quot;
+}</pre>
+<div class="tool-label">Error</div>
+<pre class="tool-output">The user doesn&#39;t want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran.</pre>
+</div>
+</details>
+</div>
+</details>
+<div class="notice notice-interrupted">Request interrupted by user</div>
+<details class="agent-work">
+<summary>Agent work · 1 tool call</summary>
+<div class="details-body">
+<details class="tool-call tool-error">
+<summary><span class="tool-name">Bash</span><span class="tool-summary">ls</span><span class="tool-approval">rejected</span><span class="status-badge status-error">error</span></summary>
+<div class="details-body">
+<div class="tool-label">Input</div>
+<pre class="tool-input">{
+  &quot;command&quot;: &quot;ls&quot;,
+  &quot;description&quot;: &quot;List&quot;
+}</pre>
+<div class="tool-label">Error</div>
+<pre class="tool-output">The user doesn&#39;t want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.</pre>
+</div>
+</details>
+</div>
+</details>
+<div class="decision-row"><span class="decision-label">User denied</span><code>Bash</code> <span class="decision-summary">ls</span></div>
+</section>
+<section class="turn-user" id="prompt-4">
+<div class="message-role">User<span class="turn-number">#4</span><time class="message-timestamp" datetime="2026-11-20T09:00:28.000Z">9:00 AM</time></div>
+<div class="message-content">
+<p>Ask once more</p>
+</div>
+</section>
+<section class="loop">
+<section class="decision decision-ask" id="decision-6">
+<div class="decision-role">Agent asked<time class="message-timestamp" datetime="2026-11-20T09:00:29.000Z">9:00 AM</time></div>
+<div class="ask-question">
+<div class="ask-header">Flag</div>
+<div class="message-content ask-text">
+<p>Where should the flag live?</p>
+</div>
+<ul class="ask-options">
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">CLI flag</span><div class="ask-description">Per run.</div></li>
+<li class="ask-option"><span class="ask-marker">○</span><span class="ask-label">Config file</span><div class="ask-description">Per project.</div></li>
+</ul>
+</div>
+<div class="tool-note">No answer was recorded.</div>
+</section>
+<section class="message message-assistant">
+<div class="message-role">Assistant<span class="message-model">claude-opus-5-5</span><time class="message-timestamp" datetime="2026-11-20T09:00:30.000Z">9:00 AM</time></div>
+<div class="message-content">
+<p>Done</p>
+</div>
+</section>
+</section>
+</main>
+<footer class="conversation-footer">Exported with ai-chat-export 0.3.0 · Claude Code session <code>ask</code></footer>
+</div>
+</body>
+</html>

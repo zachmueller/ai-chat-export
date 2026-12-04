@@ -34,6 +34,25 @@ const HOSTILE_REPLY =
   '<style>body{background:url(https://example.invalid/bg.png)}</style>\n\n' +
   'See [the docs](https://example.invalid/docs).';
 
+/** A question, its options, and a typed answer, each carrying markup. */
+export const HOSTILE_QUESTION = 'Pick <b>one</b><script>window.__pwned = 5</script>';
+export const HOSTILE_ANSWER = '<img src=x onerror="window.__pwned=6"> my own words';
+const HOSTILE_QUESTIONS = [
+  {
+    question: HOSTILE_QUESTION,
+    header: '<i>Head</i>',
+    multiSelect: false,
+    options: [
+      {
+        label: '<b>Label</b>',
+        description: '<iframe src="https://example.invalid/q"></iframe>',
+        preview: '<style>body{background:red}</style>',
+      },
+      { label: 'Plain', description: 'A plain option.' },
+    ],
+  },
+];
+
 function hostileTranscript(): { id: string; body: string } {
   const id = 'e2e0bad1-0000-4000-8000-000000000001';
   const at = (s: number) => `2026-11-20T09:00:0${s}.000Z`;
@@ -76,9 +95,46 @@ function hostileTranscript(): { id: string; body: string } {
     },
     {
       type: 'assistant',
-      uuid: 'a2',
+      uuid: 'q1',
       parentUuid: 'r1',
       timestamp: at(3),
+      ...common,
+      message: {
+        id: 'mq',
+        role: 'assistant',
+        model: 'claude-opus-5-5',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'Q1',
+            name: 'AskUserQuestion',
+            input: { questions: HOSTILE_QUESTIONS },
+          },
+        ],
+      },
+    },
+    {
+      type: 'user',
+      uuid: 'qr1',
+      parentUuid: 'q1',
+      timestamp: at(4),
+      ...common,
+      message: {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'Q1', content: 'Your questions have been answered.' },
+        ],
+      },
+      toolUseResult: {
+        questions: HOSTILE_QUESTIONS,
+        answers: { [HOSTILE_QUESTION]: HOSTILE_ANSWER },
+      },
+    },
+    {
+      type: 'assistant',
+      uuid: 'a2',
+      parentUuid: 'qr1',
+      timestamp: at(5),
       ...common,
       message: {
         id: 'm2',

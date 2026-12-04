@@ -3,6 +3,7 @@
 // relevance scoring; the calling agent is the semantic layer.
 import {
   collapseWhitespace,
+  decisionStrings,
   isHumanTurn,
   type Block,
   type Conversation,
@@ -121,6 +122,11 @@ function agentPieces(block: Block, out: Piece[]): void {
       break;
     case 'compaction':
       if (block.summary) out.push({ field: 'assistant', text: block.summary });
+      break;
+    case 'ask':
+    case 'plan':
+      // Where the tool call's input and result went before these had their own kinds.
+      for (const s of decisionStrings(block)) out.push({ field: 'tools', text: s });
       break;
     case 'context':
     case 'image':

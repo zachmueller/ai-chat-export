@@ -94,6 +94,8 @@ export interface ToolUse {
   filesWritten: string[];
   /** How a permission prompt for this call was answered ("accept", "reject", ...), if any. */
   approval?: string;
+  /** What the human typed when denying the call. */
+  approvalReason?: string;
   /** Short human label the harness gave the call ("Run Command"), used for unknown tools. */
   title?: string;
 }
@@ -124,8 +126,78 @@ export interface Context {
   detail?: string;
 }
 
+/** One choice the harness offered. Kiro's sub-options are choices nested under one option. */
+export interface AskOption {
+  label: string;
+  description?: string;
+  /** Claude Code's preview text, shown beside the option in the picker. */
+  preview?: string;
+  /** Kiro marks the option the agent recommends. */
+  recommended?: boolean;
+  chosen: boolean;
+  subOptionsLabel?: string;
+  subOptions?: AskSubOption[];
+}
+
+export interface AskSubOption {
+  label: string;
+  description?: string;
+  chosen: boolean;
+}
+
+export interface AskQuestion {
+  /** Markdown. */
+  text: string;
+  /** Claude Code's short header chip ("Layout"). */
+  header?: string;
+  multiSelect: boolean;
+  options: AskOption[];
+  /** The answer as the harness recorded it, verbatim. */
+  answer?: string;
+  /** The part of the answer that matches no option: text the human typed. */
+  other?: string;
+  /** A note the human added to the answer. */
+  notes?: string;
+}
+
+/**
+ * The agent asked the human to pick from options (Claude Code `AskUserQuestion`, Kiro's
+ * `user_input`), and how they answered. It sits in an assistant turn, where the question was
+ * asked, and is not a prompt.
+ */
+export interface Ask {
+  kind: 'ask';
+  id: string;
+  questions: AskQuestion[];
+  outcome: 'answered' | 'dismissed' | 'unanswered';
+}
+
+/** The agent proposed a plan and the human approved or rejected it (Claude Code `ExitPlanMode`). */
+export interface PlanDecision {
+  kind: 'plan';
+  id: string;
+  /** Markdown; may be empty when the harness didn't record it. */
+  plan: string;
+  outcome: 'approved' | 'rejected' | 'unanswered';
+  /** What the human typed when rejecting. */
+  reason?: string;
+}
+
 export type Block =
-  Text | Thinking | Image | ToolUse | ToolResult | SlashCommand | Compaction | Notice | Context;
+  | Text
+  | Thinking
+  | Image
+  | ToolUse
+  | ToolResult
+  | SlashCommand
+  | Compaction
+  | Notice
+  | Context
+  | Ask
+  | PlanDecision;
+
+/** The blocks that record a decision the human made inside an agent loop. */
+export type Decision = Ask | PlanDecision;
 
 export interface Turn {
   id: string;
@@ -216,6 +288,74 @@ export const notice = (kind: NoticeKind, value: string): Notice => ({
 
 export function context(title: string, detail?: string): Context {
   return detail === undefined ? { kind: 'context', title } : { kind: 'context', title, detail };
+}
+
+export function ask(id: string, questions: AskQuestion[], outcome: Ask['outcome']): Ask {
+  return { kind: 'ask', id, questions, outcome };
+}
+
+export function planDecision(
+  id: string,
+  plan: string,
+  outcome: PlanDecision['outcome'],
+  reason?: string,
+): PlanDecision {
+  const p: PlanDecision = { kind: 'plan', id, plan, outcome };
+  if (reason !== undefined) p.reason = reason;
+  return p;
+}
+
+export function isDecision(block: Block): block is Decision {
+  return block.kind === 'ask' || block.kind === 'plan';
+}
+
+/** The labels the human chose, each with its chosen sub-options in brackets. */
+export function chosenLabels(question: AskQuestion): string[] {
+  const out: string[] = [];
+  for (const o of question.options) {
+    if (!o.chosen) continue;
+    const subs = (o.subOptions ?? []).filter((s) => s.chosen).map((s) => s.label);
+    out.push(subs.length > 0 ? `${o.label} [${subs.join(', ')}]` : o.label);
+  }
+  return out;
+}
+
+/** What the human answered to one question, as one line: chosen labels, then typed text. */
+export function answerLine(question: AskQuestion): string {
+  const parts = chosenLabels(question);
+  if (question.other) parts.push(question.other);
+  if (parts.length === 0 && question.answer) parts.push(question.answer);
+  return collapseWhitespace(parts.join(', '));
+}
+
+/** Every string in a decision, for search. */
+export function decisionStrings(block: Decision): string[] {
+  if (block.kind === 'plan') return block.reason ? [block.plan, block.reason] : [block.plan];
+  const out: string[] = [];
+  for (const q of block.questions) {
+    out.push(q.text);
+    for (const o of q.options) {
+      out.push(o.label);
+      if (o.description) out.push(o.description);
+      for (const s of o.subOptions ?? []) out.push(s.label);
+    }
+    if (q.answer) out.push(q.answer);
+    if (q.notes) out.push(q.notes);
+  }
+  return out;
+}
+
+/** A decision as one line, for the outline: "answered: YAML; Python", "plan rejected: …". */
+export function decisionLine(block: Decision): string {
+  if (block.kind === 'plan') {
+    if (block.outcome === 'unanswered') return 'plan not answered';
+    const reason = block.reason ? `: ${collapseWhitespace(block.reason)}` : '';
+    return `plan ${block.outcome}${reason}`;
+  }
+  if (block.outcome === 'dismissed') return 'question dismissed';
+  if (block.outcome === 'unanswered') return 'question not answered';
+  const answers = block.questions.map(answerLine).filter(Boolean);
+  return answers.length > 0 ? `answered: ${answers.join('; ')}` : 'answered';
 }
 
 // ---------------------------------------------------------------------------------------------

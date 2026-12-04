@@ -7,7 +7,9 @@ import { chromium } from '@playwright/test';
 import {
   expect,
   HOSTILE,
+  HOSTILE_ANSWER,
   HOSTILE_PROMPT,
+  HOSTILE_QUESTION,
   HOSTILE_TITLE,
   KIRO,
   recordRequests,
@@ -191,6 +193,13 @@ test.describe('hostile transcript content', () => {
     // A markdown image becomes "[image: alt]" text, and a safe link stays a plain link.
     await expect(page.locator('body')).toContainText('[image: pic]');
     await expect(page.locator('a[href="https://example.invalid/docs"]')).toHaveCount(1);
+
+    // The question and the typed answer show without opening anything, as text.
+    const asked = page.locator('section.decision-ask');
+    await expect(asked).toBeVisible();
+    await expect(asked).toContainText(HOSTILE_QUESTION);
+    await expect(asked.locator('.decision-answer')).toContainText(HOSTILE_ANSWER);
+    await expect(asked).toContainText('<b>Label</b>');
 
     // The tool call is collapsed; opening it shows its markup as text.
     const tool = page.locator('details', { has: page.locator('.tool-name', { hasText: 'Bash' }) });

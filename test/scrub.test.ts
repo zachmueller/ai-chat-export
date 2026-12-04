@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_RULES, Scrubber, scrub } from '../src/core/scrub.js';
 import {
+  ask,
   compaction,
   context,
   conversationForTest,
   notice,
+  planDecision,
   slashCommand,
   text,
   thinking,
@@ -124,6 +126,39 @@ describe('scrub', () => {
     ];
     const c = conversationForTest({ sessionId: 's', title: `title ${k}`, turns });
     expect(scrub(c)).toEqual({ 'aws-access-key': 20 });
+    expect(JSON.stringify(c)).not.toContain(k);
+  });
+
+  it('walks questions, plans, and denial reasons', () => {
+    const k = KEY;
+    const question = {
+      text: k,
+      header: k,
+      multiSelect: false,
+      answer: k,
+      other: k,
+      notes: k,
+      options: [
+        {
+          label: k,
+          description: k,
+          preview: k,
+          chosen: true,
+          subOptionsLabel: k,
+          subOptions: [{ label: k, description: k, chosen: false }],
+        },
+      ],
+    };
+    const denied = { ...toolUse('b', 'Bash', {}), approval: 'reject', approvalReason: k };
+    const turns: Turn[] = [
+      {
+        id: '1',
+        role: 'assistant',
+        blocks: [ask('q', [question], 'answered'), planDecision('p', k, 'rejected', k), denied],
+      },
+    ];
+    const c = conversationForTest({ turns });
+    expect(scrub(c)).toEqual({ 'aws-access-key': 14 });
     expect(JSON.stringify(c)).not.toContain(k);
   });
 

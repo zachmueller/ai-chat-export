@@ -7,7 +7,7 @@
 // Scrubbing targets credentials, not confidential-but-internal content. Images can't be scrubbed,
 // so callers report image counts for the developer to check.
 
-import type { Block, Conversation, ToolResult, Turn } from './model.js';
+import type { AskQuestion, Block, Conversation, ToolResult, Turn } from './model.js';
 
 export interface ScrubRule {
   name: string;
@@ -172,6 +172,7 @@ export class Scrubber {
       case 'toolUse':
         block.input = this.json(block.input);
         setOptional(block, 'title', this.optional(block.title));
+        setOptional(block, 'approvalReason', this.optional(block.approvalReason));
         block.filesWritten = block.filesWritten.map((p) => this.text(p));
         if (block.result !== undefined) this.result(block.result);
         break;
@@ -189,8 +190,33 @@ export class Scrubber {
         block.title = this.text(block.title);
         setOptional(block, 'detail', this.optional(block.detail));
         break;
+      case 'ask':
+        for (const q of block.questions) this.question(q);
+        break;
+      case 'plan':
+        block.plan = this.text(block.plan);
+        setOptional(block, 'reason', this.optional(block.reason));
+        break;
       case 'image':
         break; // can't be scrubbed; callers report image counts instead
+    }
+  }
+
+  question(q: AskQuestion): void {
+    q.text = this.text(q.text);
+    setOptional(q, 'header', this.optional(q.header));
+    setOptional(q, 'answer', this.optional(q.answer));
+    setOptional(q, 'other', this.optional(q.other));
+    setOptional(q, 'notes', this.optional(q.notes));
+    for (const o of q.options) {
+      o.label = this.text(o.label);
+      setOptional(o, 'description', this.optional(o.description));
+      setOptional(o, 'preview', this.optional(o.preview));
+      setOptional(o, 'subOptionsLabel', this.optional(o.subOptionsLabel));
+      for (const s of o.subOptions ?? []) {
+        s.label = this.text(s.label);
+        setOptional(s, 'description', this.optional(s.description));
+      }
     }
   }
 
