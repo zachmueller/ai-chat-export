@@ -1,7 +1,7 @@
 {
   "$id": "https://github.com/zachmueller/ai-chat-export/schemas/manifest.v2.json",
   "title": "ai-chat-export bundle manifest, format 2",
-  "description": "manifest.json in a bundle delivered by ai-chat-export. bundle_digest is sha256 of the canonical manifest (keys sorted at every level, no whitespace) without bundle_digest; each session entry carries its file's sha256.",
+  "description": "manifest.json in a bundle delivered by ai-chat-export. bundle_digest is sha256 of the canonical manifest (keys sorted at every level, no whitespace) without bundle_digest; each session entry carries its file's sha256. Shape last changed in ai-chat-export 0.3.0.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
@@ -130,6 +130,11 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "store": {
             "type": "string"

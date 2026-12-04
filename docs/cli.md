@@ -114,8 +114,9 @@ It fails if the bundle changed after export, if no delivery folder is configured
 session was unchecked. It also refuses, with `not_confirmed`, until Done has been pressed on the
 bundle's review page, so run [`review`](#review) first.
 
-It prints the delivered path, the new `bundle_digest`, and how many sessions were delivered and
-left out. See [Delivery](bundles.md#delivery).
+It prints the delivered path, the new `bundle_digest`, how many sessions were delivered and
+left out, `files` (each delivered file's `name` and `size_bytes`, the manifest last), and
+`total_bytes`. See [Delivery](bundles.md#delivery).
 
 ## stores
 

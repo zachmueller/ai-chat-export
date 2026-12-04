@@ -1,6 +1,13 @@
 // Short text versions of tool results, for clients that show the model text content only. The
 // full result is always in `structuredContent`.
-import type { Delivery, FindResult, Outline, Preview, ReviewSummary } from '../core/index.js';
+import {
+  formatBytes,
+  type Delivery,
+  type FindResult,
+  type Outline,
+  type Preview,
+  type ReviewSummary,
+} from '../core/index.js';
 
 const cell = (s: string | null | undefined) => (s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 
@@ -54,7 +61,7 @@ export function outlineText(o: Outline): string {
 export function previewText(p: Preview & { review_url: string | null }): string {
   const rows = p.sessions.map(
     (s) =>
-      `| ${s.ref} | ${cell(s.title)} | ${s.user_turns} | ${s.images} | ` +
+      `| ${s.ref} | ${cell(s.title)} | ${formatBytes(s.size_bytes)} | ${s.user_turns} | ${s.images} | ` +
       `${
         Object.entries(s.redactions)
           .map(([k, n]) => `${k} ${n}`)
@@ -66,7 +73,8 @@ export function previewText(p: Preview & { review_url: string | null }): string 
     : `No review page is available. The files are in ${p.bundle}; the user can serve the page themselves with: ai-chat-export review ${p.bundle}`;
   return (
     `${review}\n\nPreview bundle: ${p.bundle}\nDigest: ${p.bundle_digest}\n\n` +
-    `| ref | title | prompts | images | redactions |\n|---|---|---|---|---|\n${rows.join('\n')}\n\n` +
+    `| ref | title | size | prompts | images | redactions |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n\n` +
+    `Total: ${formatBytes(p.sessions.reduce((n, s) => n + s.size_bytes, 0))} in ${p.sessions.length} session file(s).\n\n` +
     `Redaction covers credentials only. Images can't be scrubbed${p.total_images ? `, and this bundle has ${p.total_images}: check them` : ''}. ` +
     `Wait until the user says they're done, then call get_review and repeat the kept and dropped refs before deliver_bundle. deliver_bundle refuses until they have pressed Done on the review page.${warnings(p.warnings)}`
   );
@@ -93,5 +101,9 @@ export function reviewText(
 
 export function deliveryText(d: Delivery): string {
   const dropped = d.excluded ? `, leaving out ${d.excluded} unchecked` : '';
-  return `Delivered ${d.sessions} session(s)${dropped} to ${d.delivered}\nDigest: ${d.bundle_digest}`;
+  const files = d.files.map((f) => `- ${f.name}: ${f.size_bytes} bytes`).join('\n');
+  return (
+    `Delivered ${d.sessions} session(s)${dropped} to ${d.delivered}\nDigest: ${d.bundle_digest}\n\n` +
+    `Files (${d.files.length}, ${d.total_bytes} bytes in all):\n${files}`
+  );
 }

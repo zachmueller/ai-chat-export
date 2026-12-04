@@ -170,12 +170,22 @@ describe('mcp server', () => {
     expect(existsSync(bundle)).toBe(true);
     expect(bundle.startsWith(outbox)).toBe(false);
     expect(textOf(exported)).toContain("Images can't be scrubbed");
+    expect(textOf(exported)).toContain('| ref | title | size | prompts | images | redactions |');
+    expect(textOf(exported)).toMatch(/\nTotal: [\d.]+ (B|KB|MB) in 2 session file\(s\)\./);
     expect(exported.structuredContent?.review_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/b\//);
 
     markDone(bundle);
     const delivered = await call(client, 'deliver_bundle', { bundle_path: bundle });
     expect(delivered.isError).toBeFalsy();
     expect(delivered.structuredContent?.sessions).toBe(2);
+    const files = delivered.structuredContent?.files as { name: string; size_bytes: number }[];
+    expect(files.map((f) => f.name).at(-1)).toBe(MANIFEST);
+    expect(files).toHaveLength(3);
+    for (const f of files)
+      expect(textOf(delivered)).toContain(`- ${f.name}: ${f.size_bytes} bytes`);
+    expect(textOf(delivered)).toContain(
+      `Files (3, ${delivered.structuredContent?.total_bytes as number} bytes in all):`,
+    );
     expect(readdirSync(outbox)).toEqual([bundle.split('/').pop()]);
     expect(existsSync(bundle)).toBe(false);
   });

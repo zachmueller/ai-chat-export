@@ -334,7 +334,9 @@ registered with `McpServer.registerTool`, with zod input and output schemas. The
   `schemas/manifest.v2.json` is generated from it. A test fails if the committed file is stale;
   regenerate it with `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test`. A breaking change bumps
   `format_version`. An optional field can be added within a version, and the schema file is
-  then regenerated in place (see [Versions](bundles.md#the-manifest)).
+  then regenerated in place (see [Versions](bundles.md#the-manifest)). Any change to its shape
+  also bumps `VERSION` and sets `MANIFEST_REVISED_IN` in `src/core/manifest.ts` to it; a test in
+  `test/deliver.test.ts` pins the schema's hash, and its pin is updated by hand.
 
 ## Testing
 
@@ -484,6 +486,8 @@ the row it replaces.
 | `out_dir` is a parent. Each session entry carries its file's `sha256`, and `bundle_digest` hashes the canonical manifest. | Several previews can share a parent, and a publisher in any language can verify a bundle with a standard hash and sorted-key JSON. |
 | The manifest schema is defined once, in zod, and the JSON Schema generated from it | Delivery and publishers check the same contract. |
 | Optional manifest fields are added within a format version, and the schema file for a version is always its latest | New consumers still read old bundles, and an optional field doesn't make every consumer handle two versions. A consumer with a strict older copy of the schema must refresh it. |
+| Every change to the manifest's shape bumps the package version and `MANIFEST_REVISED_IN`, and a test pins the schema's hash to it | A publisher can tell from `generator.version` which fields a bundle can have, and whether its own schema copy is behind. The pin makes a silent schema change fail the tests. |
+| Each session entry carries its file's `size_bytes`, and delivery returns every delivered file with its size | A publisher can check size limits and plan an upload from the manifest or the delivery result, without listing the folder. The sizes are covered by the digest. |
 | The manifest carries each session's scrubbed prompt outline (200 prompts, `omitted` for the rest), with no setting to turn it off | A publisher can list and search bundles without reading the HTML, whose markup isn't a contract. The prompts are already in the HTML in full, and the manifest goes wherever the HTML goes. |
 | The user picks on a review page, from a permissive preview where every session starts checked | Sessions are hard to tell apart from a table in chat. The export is the agent's shortlist, and unchecking is cheap. |
 | A loopback HTTP server in its own front end, inside the MCP process | A browser is the natural viewer, and only a server can take the user's choices back. The core stays free of networking. |

@@ -96,10 +96,12 @@ prompt with no text. See [Outline](search.md#outline).
 
 It returns `bundle`, `manifest`, `bundle_digest`, `kind` (`change` or `adhoc`), `review_url`,
 the totals of redactions and images, `warnings`, and per session its `ref`, `file`, a `file_url`,
-its size, prompts, images, and redactions per rule. `review_url` is null, with a warning, if the
-review page couldn't start. If the configured port was taken and the page started on another
-one, `warnings` says so, naming both ports, in `export_sessions` and `get_review` results and in
-`deliver_bundle`'s `not_confirmed` message.
+its size (`size_bytes`), prompts, images, and redactions per rule. The text version shows each
+session's size and the total, so a client that shows the model text only still has them.
+
+`review_url` is null, with a warning, if the review page couldn't start. If the configured port
+was taken and the page started on another one, `warnings` says so, naming both ports, in
+`export_sessions` and `get_review` results and in `deliver_bundle`'s `not_confirmed` message.
 
 It doesn't open a browser. The agent gives you the link.
 
@@ -115,7 +117,9 @@ working link after the harness relaunches the server.
 
 Takes `bundle_path`. It checks the preview, then moves its kept sessions into the delivery folder
 (see [Delivery](bundles.md#delivery)), and returns the `delivered` path, the new
-`bundle_digest`, and how many sessions were delivered and left out.
+`bundle_digest`, how many sessions were delivered and left out, `files` (each delivered file's
+`name` and `size_bytes`, the manifest last), and `total_bytes`. The text version lists each file
+with its exact size.
 
 **Confirmation.** Pressing Done on the review page is the confirmation, and the only one.
 Without it, `deliver_bundle` moves nothing and returns a `not_confirmed` error with the review

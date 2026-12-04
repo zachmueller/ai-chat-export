@@ -38,8 +38,8 @@ The review page lists every session in the preview, each with a checkbox. All of
 checked, since the export is already the agent's shortlist, and your job is to drop what doesn't
 belong.
 
-- Each row shows the title and ref, the harness, the start time, and how many prompts, images,
-  and redactions the session has.
+- Each row shows the title and ref, the harness, the start time, the file's size, and how many
+  prompts, images, and redactions the session has.
 - A title opens the exported HTML in a new tab, exactly as it will be delivered.
 - Your choices are saved as you click, so a reload or a closed tab loses nothing.
 - **Done** records that you've finished. Pressing it is your confirmation of the selection, and

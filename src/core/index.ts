@@ -13,12 +13,18 @@ export {
   DEFAULT_RENDER_OPTIONS,
   HtmlRenderer,
   CSP,
+  formatBytes,
   renderHtml,
   type RenderOptions,
 } from './render/html.js';
 export { problems as htmlProblems } from './render/check.js';
 export * from './export.js';
-export { manifestJsonSchema, manifestProblems, manifestSchema } from './manifest.js';
+export {
+  MANIFEST_REVISED_IN,
+  manifestJsonSchema,
+  manifestProblems,
+  manifestSchema,
+} from './manifest.js';
 export { deliverReviewed, exportWithConfig, type ExportAction } from './actions.js';
 export * from './config.js';
 export { DateError, DATE_FORMS, parseBound, parseDuration } from './search/dates.js';

@@ -4,7 +4,7 @@
 // transcripts.
 import type { Manifest } from '../export.js';
 import { refOf } from '../model.js';
-import { formatName } from './html.js';
+import { formatBytes, formatName } from './html.js';
 import { escape } from './markdown.js';
 import type { ReviewSummary } from '../review.js';
 import { VERSION } from '../version.js';
@@ -113,6 +113,7 @@ export function renderReviewPage(manifest: Manifest, review: ReviewSummary, base
       `<td class="title"><a href="${escape(base + s.file)}" target="_blank" rel="noopener noreferrer">${escape(s.title || '(untitled)')}</a><br><code>${escape(ref)}</code></td>` +
       `<td>${escape(formatName(s.format))}</td>` +
       `<td>${escape(when(s.started_at))}</td>` +
+      `<td class="num">${s.size_bytes !== undefined ? formatBytes(s.size_bytes) : ''}</td>` +
       `<td class="num">${s.user_turns}</td>` +
       `<td class="num">${s.images}</td>` +
       `<td>${redactionText}</td>` +
@@ -122,7 +123,7 @@ export function renderReviewPage(manifest: Manifest, review: ReviewSummary, base
 
   const table =
     '<table>\n<thead><tr><th>Keep</th><th>Session</th><th>Harness</th><th>Started</th>' +
-    '<th>Prompts</th><th>Images</th><th>Redactions</th></tr></thead>\n<tbody>\n' +
+    '<th>Size</th><th>Prompts</th><th>Images</th><th>Redactions</th></tr></thead>\n<tbody>\n' +
     `${rows.join('\n')}\n</tbody>\n</table>`;
   const done =
     `<form method="post" action="${escape(base)}done">` +

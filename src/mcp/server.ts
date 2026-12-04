@@ -456,7 +456,8 @@ export function createServer(options: ServerOptions = {}): McpServer {
         'page are delivered, under a manifest listing just those. Call it only after get_review and the ' +
         "user's explicit go-ahead. It refuses with not_confirmed until the user has pressed Done on the " +
         'review page, whatever they said in chat. It verifies that nothing changed since the preview, ' +
-        'removes the preview afterwards, and never overwrites a bundle.',
+        'removes the preview afterwards, and never overwrites a bundle. It returns every delivered ' +
+        "file's name and size in bytes.",
       inputSchema: {
         bundle_path: z.string().describe('The bundle path export_sessions returned.'),
       },
@@ -465,6 +466,8 @@ export function createServer(options: ServerOptions = {}): McpServer {
         bundle_digest: z.string(),
         sessions: z.number(),
         excluded: z.number(),
+        files: z.array(z.object({ name: z.string(), size_bytes: z.number() })),
+        total_bytes: z.number(),
       },
       annotations: {
         readOnlyHint: false,

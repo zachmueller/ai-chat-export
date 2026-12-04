@@ -91,6 +91,20 @@ describe('review page', () => {
     expect(html).toContain('class="dropped"');
   });
 
+  it("shows each session's size, and leaves it blank for a bundle without one", () => {
+    const bundle = previewBundle();
+    const manifest = readManifest(bundle);
+    const size = manifest.sessions[0]?.size_bytes as number;
+    expect(size).toBeLessThan(1024);
+    const html = renderReviewPage(manifest, reviewSummary(bundle), BASE);
+    expect(html).toContain('<th>Size</th>');
+    expect(html).toContain(`<td class="num">${size} B</td>`);
+    delete manifest.sessions[0]?.size_bytes;
+    expect(renderReviewPage(manifest, reviewSummary(bundle), BASE)).toContain(
+      '<td class="num"></td>',
+    );
+  });
+
   it('says so when the user is done, or when nothing is left', () => {
     const bundle = previewBundle();
     markDone(bundle);
@@ -125,6 +139,10 @@ describe('delivery with a review', () => {
     expect(readdirSync(d.delivered).sort()).toEqual(
       [MANIFEST, ...delivered.sessions.map((s) => s.file)].sort(),
     );
+    expect(d.files.map((f) => f.name)).toEqual([
+      ...delivered.sessions.map((s) => s.file),
+      MANIFEST,
+    ]);
     expect(existsSync(bundle)).toBe(false);
     expect(existsSync(reviewPath(bundle))).toBe(false);
   });

@@ -85,7 +85,10 @@ node dist/bin.js review BUNDLE_DIR   # serve a bundle's review page on 127.0.0.1
 - **Harness behavior** found by testing in a real harness goes into docs/mcp.md "Harness notes".
   Client names go into `src/mcp/clients.ts`.
 - **Schema and goldens.** `CHAT_EXPORT_UPDATE_GOLDEN=1 npm test` also regenerates
-  `schemas/manifest.v2.json` from `src/core/manifest.ts`.
+  `schemas/manifest.v2.json` from `src/core/manifest.ts`. Any change to the manifest's shape
+  bumps `VERSION` (and `package.json`) and sets `MANIFEST_REVISED_IN` to it. Then add the field
+  to the "Written from" table in docs/bundles.md, and update the schema pin in
+  `test/deliver.test.ts` by hand.
 
 - **Real data.** `CHAT_EXPORT_REAL_DATA=1 npm test` runs the opt-in real-data tests against this
   machine's stores, printing counts and timings. Never make it print titles, prompts, or HTML.

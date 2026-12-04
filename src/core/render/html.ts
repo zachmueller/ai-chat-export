@@ -723,7 +723,9 @@ function seconds(ms: number): string {
   return ms < 1000 ? 'under 1s' : `${roundHalfEven(ms / 1000)}s`;
 }
 
-function formatBytes(n: number): string {
+/** A size for people: `640 B`, `812 KB`, `3.4 MB`. */
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
   return n >= 1024 * 1024 ? `${fixed(n / 1024 / 1024, 1)} MB` : `${fixed(n / 1024, 0)} KB`;
 }
 

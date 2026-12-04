@@ -13,6 +13,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -92,6 +93,8 @@ export interface ExportRequest {
 export interface SessionEntry {
   file: string;
   sha256: string;
+  /** The file's size in bytes. Absent in older bundles. */
+  size_bytes?: number;
   store: string;
   format: Format;
   session_id: string;
@@ -293,6 +296,7 @@ export function exportSessions(request: ExportRequest, deps: ExportDeps): Previe
       entries.push({
         file,
         sha256: sha256(bytes),
+        size_bytes: bytes.length,
         store: conv.store,
         format: conv.format,
         session_id: conv.sessionId,
@@ -415,11 +419,20 @@ export function verifyBundle(dir: string): string[] {
       continue;
     }
     if (sha256(data) !== entry.sha256) problems.push(`${entry.file} changed since export`);
+    else if (entry.size_bytes !== undefined && entry.size_bytes !== data.length)
+      problems.push(
+        `${entry.file} is ${data.length} bytes, but the manifest says ${entry.size_bytes}`,
+      );
   }
   for (const name of readdirSync(dir)) {
     if (name !== MANIFEST && !listed.has(name)) problems.push(`unexpected file ${name}`);
   }
   return problems;
+}
+
+export interface DeliveredFile {
+  name: string;
+  size_bytes: number;
 }
 
 export interface Delivery {
@@ -428,6 +441,10 @@ export interface Delivery {
   sessions: number;
   /** Sessions left out because the user unchecked them in review. */
   excluded: number;
+  /** Every file in the delivered bundle: the session files in manifest order, then the manifest. */
+  files: DeliveredFile[];
+  /** The sum of `files`' sizes. */
+  total_bytes: number;
 }
 
 export interface DeliverOptions {
@@ -513,10 +530,17 @@ export function deliverBundle(
     throw error;
   }
   rmSync(source, { recursive: true, force: true });
+  // Sized on disk, since the manifest is rewritten when sessions were left out.
+  const files = [...kept.map((s) => s.file), MANIFEST].map((f) => ({
+    name: f,
+    size_bytes: statSync(join(target, f)).size,
+  }));
   return {
     delivered: target,
     bundle_digest: out.bundle_digest,
     sessions: kept.length,
     excluded: exclude.size,
+    files,
+    total_bytes: files.reduce((n, f) => n + f.size_bytes, 0),
   };
 }

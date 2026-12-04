@@ -5,6 +5,14 @@
 import { z } from 'zod';
 import { FORMATS } from './model.js';
 
+/**
+ * The package version in which the manifest's shape last changed. Any change to the schema
+ * bumps `VERSION` and sets this to it, so a publisher can compare a bundle's
+ * `generator.version` with the version of its own copy of the schema. A test pins the schema's
+ * hash to this value, so a schema change can't slip through without it.
+ */
+export const MANIFEST_REVISED_IN = '0.3.0';
+
 const timestamp = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
 const nullableTimestamp = timestamp.nullable();
 const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
@@ -12,6 +20,8 @@ const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
 export const sessionEntrySchema = z.object({
   file: z.string().regex(/^[A-Za-z0-9_-]+(?:-\d+)?\.html$/),
   sha256: sha256Hex,
+  /** The file's size in bytes. Optional so bundles written before it still pass. */
+  size_bytes: z.number().int().nonnegative().optional(),
   store: z.string(),
   format: z.enum(FORMATS as [string, ...string[]]),
   session_id: z.string(),
@@ -85,7 +95,8 @@ export function manifestJsonSchema(): Record<string, unknown> {
     $id: 'https://github.com/zachmueller/ai-chat-export/schemas/manifest.v2.json',
     title: 'ai-chat-export bundle manifest, format 2',
     description:
-      "manifest.json in a bundle delivered by ai-chat-export. bundle_digest is sha256 of the canonical manifest (keys sorted at every level, no whitespace) without bundle_digest; each session entry carries its file's sha256.",
+      "manifest.json in a bundle delivered by ai-chat-export. bundle_digest is sha256 of the canonical manifest (keys sorted at every level, no whitespace) without bundle_digest; each session entry carries its file's sha256. " +
+      `Shape last changed in ai-chat-export ${MANIFEST_REVISED_IN}.`,
     ...schema,
   };
 }

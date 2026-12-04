@@ -1,13 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   deliverBundle,
   ExportError,
+  MANIFEST_REVISED_IN,
   manifestJsonSchema,
   manifestProblems,
   MANIFEST,
+  VERSION,
 } from '../src/core/index.js';
 import { previewBundle as preview } from './support/bundle.js';
 import { tempDir } from './support/fixtures.js';
@@ -24,6 +27,19 @@ describe('deliverBundle', () => {
     expect(JSON.parse(readFileSync(join(d.delivered, MANIFEST), 'utf8')).bundle_digest).toBe(
       d.bundle_digest,
     );
+  });
+
+  it('lists every delivered file with its size, the manifest last', () => {
+    const bundle = preview(tempDir(), ['One', 'Two']);
+    const d = deliverBundle(bundle, join(tempDir(), 'outbox'));
+    const manifest = JSON.parse(readFileSync(join(d.delivered, MANIFEST), 'utf8'));
+    expect(d.files.map((f) => f.name)).toEqual([
+      ...manifest.sessions.map((s: { file: string }) => s.file),
+      MANIFEST,
+    ]);
+    expect(d.files.map((f) => f.name).sort()).toEqual(readdirSync(d.delivered).sort());
+    for (const f of d.files) expect(f.size_bytes).toBe(statSync(join(d.delivered, f.name)).size);
+    expect(d.total_bytes).toBe(d.files.reduce((n, f) => n + f.size_bytes, 0));
   });
 
   it('needs a delivery directory', () => {
@@ -77,11 +93,16 @@ describe('manifest schema', () => {
     ]);
   });
 
-  it('accepts a session entry with no outline, as older bundles have', () => {
+  it('accepts a session entry with no outline or size, as older bundles have', () => {
     const m = JSON.parse(readFileSync(join(preview(), MANIFEST), 'utf8'));
     expect(m.sessions[0].outline).toBeDefined();
+    expect(m.sessions[0].size_bytes).toBeGreaterThan(0);
     delete m.sessions[0].outline;
+    delete m.sessions[0].size_bytes;
     expect(manifestProblems(m)).toEqual([]);
+    m.sessions[0].size_bytes = -1;
+    expect(manifestProblems(m)[0]).toMatch(/^sessions\.0\.size_bytes:/);
+    delete m.sessions[0].size_bytes;
     m.sessions[0].outline = { prompts: [{ n: 0, text: 'x' }], omitted: 0 };
     expect(manifestProblems(m)[0]).toMatch(/^sessions\.0\.outline\.prompts\.0\.n:/);
   });
@@ -98,5 +119,32 @@ describe('manifest schema', () => {
         ? 'same'
         : 'stale: run CHAT_EXPORT_UPDATE_GOLDEN=1 npm test',
     ).toBe('same');
+  });
+
+  // The schema's shape, pinned to the version it last changed in (docs/bundles.md "Versions").
+  // Publishers compare a bundle's generator.version with their copy of the schema, so a shape
+  // change must come with a new version. Update this pin by hand, never with UPDATE_GOLDEN.
+  const SCHEMA_PIN = {
+    revisedIn: '0.3.0',
+    sha256: 'c2cbf13ea1353720f90b02d427e8328cef41c4b66f07d8f7055df261b7d006f8',
+  };
+
+  it('changes shape only with a new MANIFEST_REVISED_IN', () => {
+    const schema = manifestJsonSchema();
+    delete schema.description;
+    const hash = createHash('sha256').update(JSON.stringify(schema)).digest('hex');
+    expect(
+      hash === SCHEMA_PIN.sha256
+        ? 'same'
+        : `the manifest schema changed (now ${hash}): bump VERSION, set MANIFEST_REVISED_IN to it, ` +
+            "note the field's version in docs/bundles.md, then update SCHEMA_PIN",
+    ).toBe('same');
+    expect(MANIFEST_REVISED_IN).toBe(SCHEMA_PIN.revisedIn);
+    const parts = (v: string) => v.split('.').map(Number);
+    const [a, b] = [parts(MANIFEST_REVISED_IN), parts(VERSION)];
+    const cmp = a.map((x, i) => x - (b[i] ?? 0)).find((x) => x !== 0) ?? 0;
+    expect(cmp <= 0 ? 'ok' : `MANIFEST_REVISED_IN ${MANIFEST_REVISED_IN} is above ${VERSION}`).toBe(
+      'ok',
+    );
   });
 });

@@ -152,6 +152,11 @@ describe('exportSessions', () => {
     });
     expect(manifest.bundle_digest).toBe(preview.bundle_digest);
     expect(manifestDigest(manifest)).toBe(manifest.bundle_digest);
+    for (const [i, entry] of manifest.sessions.entries()) {
+      const bytes = readFileSync(join(preview.bundle, entry.file)).length;
+      expect(entry.size_bytes).toBe(bytes);
+      expect(preview.sessions[i]?.size_bytes).toBe(bytes);
+    }
 
     const html = readFileSync(join(preview.bundle, manifest.sessions[0]?.file as string), 'utf8');
     expect(html).not.toContain('AKIA');
@@ -278,6 +283,28 @@ describe('verifyBundle', () => {
     manifest.extensions = { sneaky: 'yes' };
     writeFileSync(join(dir, MANIFEST), JSON.stringify(manifest));
     expect(verifyBundle(dir)).toEqual(['bundle_digest does not match the manifest']);
+  });
+
+  it('detects a size that does not match the file, even under a fresh digest', () => {
+    const dir = bundle();
+    const manifest = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as Manifest;
+    const entry = manifest.sessions[0] as Manifest['sessions'][number];
+    const real = entry.size_bytes as number;
+    entry.size_bytes = real + 1;
+    manifest.bundle_digest = manifestDigest(manifest);
+    writeFileSync(join(dir, MANIFEST), JSON.stringify(manifest));
+    expect(verifyBundle(dir)).toEqual([
+      `${entry.file} is ${real} bytes, but the manifest says ${real + 1}`,
+    ]);
+  });
+
+  it('accepts an entry with no size, as older bundles have', () => {
+    const dir = bundle();
+    const manifest = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) as Manifest;
+    delete manifest.sessions[0]?.size_bytes;
+    manifest.bundle_digest = manifestDigest(manifest);
+    writeFileSync(join(dir, MANIFEST), JSON.stringify(manifest));
+    expect(verifyBundle(dir)).toEqual([]);
   });
 
   it('detects missing and unexpected files', () => {

@@ -46,6 +46,21 @@ fields it doesn't list. If you check manifests against a copy of it, update the 
 update ai-chat-export, or a newer manifest fails against your older copy. A field added within
 a version is never required, so the newer schema still accepts older bundles.
 
+**Which revision a bundle has.** Every change to the manifest's shape comes with a new
+ai-chat-export version, so `generator.version` tells you which fields a bundle can have. The
+schema file names the version its shape is from, in its `description` ("Shape last changed in
+ai-chat-export 0.3.0"), and the core exports it as `MANIFEST_REVISED_IN`.
+
+- **A bundle newer than your schema copy** may carry fields your copy rejects. Refresh the copy,
+  rather than reporting the bundle as bad.
+- **A bundle older than a field you need** won't have it. Require the version in the table
+  below, and ask the sender to update ai-chat-export.
+
+| Field | Written from |
+|---|---|
+| `sessions[].outline` | 0.3.0. Some bundles from 0.2.0 have it, but not all. |
+| `sessions[].size_bytes` | 0.3.0 |
+
 | Field | Contents |
 |---|---|
 | `format_version` | `2` |
@@ -65,6 +80,7 @@ Each `sessions[]` entry has:
 |---|---|
 | `file` | The HTML file's name in the bundle |
 | `sha256` | The lowercase hex SHA-256 of the file's bytes |
+| `size_bytes` | Optional; bundles from before 0.3.0 don't have it. The file's size in bytes. |
 | `store`, `format`, `session_id` | Where the session came from |
 | `title`, `cwd`, `git_branch` | As recorded, after scrubbing |
 | `started_at`, `updated_at`, `exported_at` | UTC times, ISO 8601 to the second. The first two can be null. |
@@ -111,7 +127,8 @@ HTML's markup is part of the contract.
 
 Check a bundle before you publish it. In any language:
 
-1. Hash each file listed in `sessions[]`, and compare the hash with its entry's `sha256`.
+1. Hash each file listed in `sessions[]`, and compare the hash with its entry's `sha256`. When
+   the entry has `size_bytes`, check the file's length too.
 2. Make sure the folder holds no files other than those and `manifest.json`.
 3. Remove `bundle_digest` from the manifest, and serialize the rest canonically: keys sorted at
    every level, no whitespace, non-ASCII characters unescaped. This is what Python's
@@ -142,6 +159,10 @@ Then:
 The copy goes into `.partial-<name>` inside the delivery folder, is verified again there, and is
 renamed into place. Only then are the preview and its review sidecar deleted. It copies rather
 than moves because the temp folder may be on another filesystem.
+
+The result lists every file in the delivered bundle, with its size in bytes: the session files
+in manifest order, then `manifest.json`. A publisher that needs the names and sizes before
+uploading can take them from there, without listing the folder.
 
 ## Review state
 
