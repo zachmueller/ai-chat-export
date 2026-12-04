@@ -78,7 +78,7 @@ export function sessionOutline(
     subagents,
     prompts: prompts
       .slice(0, OUTLINE_PROMPTS)
-      .map((p, i) => ({ n: i + 1, text: clean(truncate(p, OUTLINE_PROMPT_CHARS)) })),
+      .map((p, i) => ({ n: i + 1, text: truncate(clean(p), OUTLINE_PROMPT_CHARS) })),
     prompts_omitted: Math.max(0, prompts.length - OUTLINE_PROMPTS),
     files_written: files.map(clean),
     commits_made: commitHashesMade(conv),

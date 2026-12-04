@@ -256,6 +256,21 @@ describe('change search', () => {
     expect(secret?.first_prompt).toBe('Use this key [redacted: aws-access-key] for the export');
   });
 
+  it('scrubs a first prompt before cutting it, so a key across the cut is still caught', () => {
+    // The key starts at character 150 and the row keeps 160: cut first, it would no longer match.
+    writeSession(projects, {
+      id: '66666666-straddle',
+      cwd: repo.root,
+      start: '2026-11-25T10:00:00Z',
+      prompt: `${'word '.repeat(30)}${KEY} and more`,
+    });
+    const row = find({ repoPath: repo.root, change: {} }).candidates.find((c) =>
+      c.ref.endsWith('66666666'),
+    );
+    expect(row?.first_prompt).toMatch(/ \[redacted…$/);
+    expect(row?.first_prompt).not.toContain('AKIA');
+  });
+
   it('counts uncommitted edits, and untracked files only when asked', () => {
     writeFileSync(join(repo.root, 'README.md'), 'changed\n');
     writeFileSync(join(repo.root, 'new.txt'), 'scratch\n');
@@ -565,5 +580,18 @@ describe('outline', () => {
       commits_made: [repo.hashes[0]?.slice(0, 7)],
       git_branch: 'feature/x',
     });
+  });
+
+  it('scrubs a prompt before cutting it, so a key across the cut is still caught', () => {
+    // The key starts at character 190 and the outline keeps 200.
+    writeSession(projects, {
+      id: '99999999-straddle',
+      cwd: repo.root,
+      start: '2026-11-22T09:00:00Z',
+      prompt: `${'word '.repeat(38)}${KEY} and more`,
+    });
+    const outline = sessionOutline('claude-code:99999999', { config, sources: sourcesFor(config) });
+    expect(outline.prompts[0]?.text).toMatch(/ \[redacted…$/);
+    expect(outline.prompts[0]?.text).not.toContain('AKIA');
   });
 });

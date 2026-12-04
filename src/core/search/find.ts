@@ -4,6 +4,7 @@ import { applyPathMap, storeStatus, sourceFor, type Config, type StoreSpec } fro
 import {
   allPaths,
   collapseWhitespace,
+  DISPLAY_TITLE_LIMIT,
   iso,
   refOf,
   removePrefix,
@@ -286,16 +287,21 @@ export function findSessions(request: FindRequest, context: FindContext) {
 
   const candidatesJson = shown.map((c) => {
     const conv = c.conversation;
-    const prompt = c.summary.firstPrompt ? collapseWhitespace(c.summary.firstPrompt) : '';
+    // Scrub before cutting: a credential cut in half no longer matches its rule.
+    const prompt = c.summary.firstPrompt ? clean(collapseWhitespace(c.summary.firstPrompt)) : '';
     const signals = c.signals ? signalsJson(c.signals) : null;
+    const title = conv?.title ?? c.summary.title;
     return {
       ref: refOf(c.summary),
       store: c.summary.store,
       format: c.summary.format,
-      title: clean(
-        conv?.title ?? c.summary.title ?? (prompt ? truncate(prompt, 100) : 'Untitled session'),
-      ),
-      first_prompt: prompt ? clean(truncate(prompt, 160)) : null,
+      title:
+        title !== undefined
+          ? clean(title)
+          : prompt
+            ? truncate(prompt, DISPLAY_TITLE_LIMIT)
+            : 'Untitled session',
+      first_prompt: prompt ? truncate(prompt, 160) : null,
       started_at: iso(c.summary.startedAt) ?? null,
       updated_at: iso(c.summary.updatedAt) ?? null,
       user_turns: conv ? userTurnCount(conv) : null,
