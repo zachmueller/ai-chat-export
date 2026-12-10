@@ -68,6 +68,7 @@ npm run lint               # ESLint (core boundary included) and Prettier --chec
 npm run format             # Prettier --write
 npm test                   # Vitest
 npm run test:e2e           # Playwright: rebuilds dist/, then drives Chromium, Firefox, WebKit
+npm run audit              # npm audit over the whole tree; run before tagging a version
 node dist/bin.js version   # run the built CLI
 node dist/bin.js mcp       # run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 or =/path logs the client name)
 node dist/bin.js review BUNDLE_DIR   # serve a bundle's review page on 127.0.0.1

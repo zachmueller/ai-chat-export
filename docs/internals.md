@@ -365,6 +365,11 @@ registered with `McpServer.registerTool`, with zod input and output schemas. The
   then regenerated in place (see [Versions](bundles.md#the-manifest)). Any change to its shape
   also bumps `VERSION` and sets `MANIFEST_REVISED_IN` in `src/core/manifest.ts` to it; a test in
   `test/deliver.test.ts` pins the schema's hash, and its pin is updated by hand.
+- **Dependency advisories.** Run `npm run audit` (the whole tree, dev dependencies included,
+  since a clone's `npm install` reports those too) before tagging a version. When a fixed
+  version fits a dependency's range but the lock doesn't pick it up, bump the lock with
+  `npm audit fix` and add a floor under `overrides` in `package.json`, so a regenerated lock
+  can't fall back. The audit needs the network, so it isn't part of `lint` or `test`.
 
 ## Testing
 
