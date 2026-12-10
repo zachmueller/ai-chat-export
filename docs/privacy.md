@@ -10,8 +10,9 @@ treats them as sensitive and untrusted.
 - **One local listener.** The review page is served on `127.0.0.1` only, while the chat that
   exported the preview is open (or while `ai-chat-export review` runs). See
   [The review page](#the-review-page).
-- **Nothing uploads.** Delivery copies files into a folder on your machine. Whatever picks them up
-  from there is a separate process that you choose.
+- **Nothing uploads.** Delivery copies files into a folder on your machine
+  (`~/.ai-chat-export/delivered` unless configured), and creates that folder readable only by
+  you. Whatever picks them up from there is a separate process that you choose.
 - **Agents get very little from transcripts.** Search results and outlines carry titles, first
   prompts, snippets, paths, reasons, and outline prompts, all scrubbed. The server tells the agent
   never to paste transcript content into the chat beyond that.

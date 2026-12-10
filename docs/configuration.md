@@ -57,6 +57,7 @@ default_limit = 15                   # rows returned when no limit is given
 
 [export]
 dir = "~/chat-exports/outbox"        # where delivery puts reviewed bundles
+                                     # (default ~/.ai-chat-export/delivered)
 
 [review]
 port = 8377                          # the review page's port (default: a free one)
@@ -117,9 +118,15 @@ Each `[[store]]` takes:
 `[export] dir` is where `deliver_bundle` (and `ai-chat-export deliver`) puts reviewed bundles, for
 a separate publishing process to pick up. `~` is expanded.
 
-- Without it, delivery fails with a message saying to set it, and previews stay where they were
-  written.
+- **The default is `~/.ai-chat-export/delivered`,** one folder for every project, so delivery
+  works without any setup. Set `dir` to use another folder. A value that isn't a path is a
+  warning, and the default applies.
+- **A folder that doesn't exist is created when the first bundle is delivered,** with its missing
+  parents, readable only by you (mode `0700`), since bundles hold transcripts. An existing folder
+  keeps its permissions.
 - Previews are never written inside it, and exporting with `--out` inside it is refused.
+- `ai-chat-export stores` prints the folder as `export.dir`, with `export.origin` saying whether
+  it's the default.
 
 See [Bundle format](bundles.md) for what a publisher finds there.
 

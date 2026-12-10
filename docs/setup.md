@@ -86,12 +86,11 @@ or anywhere outside this project.
      writes .mcp.json into the repo, with paths that only work on this machine.
    - First run `claude mcp get ai-chat-export`. If an entry already exists, show me its scope
      and settings and ask before changing anything. Never modify or remove a user-scoped entry.
-6. Ask me whether I want a delivery folder for this project, where checked exports go for a
-   publishing process to pick up. If yes, set `dir` under `[export]` in the file at
-   `config.path` from step 4. Create the file and its folders if needed, and keep anything
-   already in it. Never edit ~/.config/ai-chat-export/config.toml.
-7. Tell me to start a new Claude Code session in this project (or check /mcp) so the server
-   loads, and that I can then ask for things like "export the chats for my branch".
+6. Tell me to start a new Claude Code session in this project (or check /mcp) so the server
+   loads, and that I can then ask for things like "export the chats for my branch". Also tell
+   me where delivered exports go: `export.dir` from step 4 (~/.ai-chat-export/delivered unless
+   set), and that `dir` under `[export]` in the file at `config.path` changes it. Don't edit
+   that file yourself.
 ```
 
 ### Kiro IDE and Kiro CLI
@@ -136,15 +135,13 @@ before you make anything that changes my machine.
      - Otherwise, add the line `.kiro/settings/mcp.json` to the file that
        `git rev-parse --git-path info/exclude` prints, unless that line is already there.
      - Don't edit .gitignore.
-6. Ask me whether I want a delivery folder for this project, where checked exports go for a
-   publishing process to pick up. If yes, set `dir` under `[export]` in the file at
-   `config.path` from step 4. Create the file and its folders if needed, and keep anything
-   already in it. Never edit ~/.config/ai-chat-export/config.toml.
-7. Tell me how to load the server: in Kiro IDE, with this project open and its workspace
+6. Tell me how to load the server: in Kiro IDE, with this project open and its workspace
    trusted, reconnect it from the MCP panel (or restart the IDE); in Kiro CLI, start a new chat
    from PROJECT and check that /mcp lists it. Then I can ask for things like "export the chats
-   for my branch".
-8. For Kiro CLI, run `kiro-cli mcp list` from PROJECT and check that ai-chat-export is listed
+   for my branch". Also tell me where delivered exports go: `export.dir` from step 4
+   (~/.ai-chat-export/delivered unless set), and that `dir` under `[export]` in the file at
+   `config.path` changes it. Don't edit that file yourself.
+7. For Kiro CLI, run `kiro-cli mcp list` from PROJECT and check that ai-chat-export is listed
    under the agent I chat with by default. If it's listed only under kiro_default, tell me that
    my default agent doesn't load this project's servers, and that
    `kiro-cli chat --agent kiro_default` does. Don't edit any agent's config.
@@ -201,9 +198,9 @@ Use the Claude Code prompt, but replace step 5 with:
 
    - **Kiro:** add the entry under `mcpServers` in `<project>/.kiro/settings/mcp.json`, and list
      that file in `.git/info/exclude`.
-4. Optionally, set a delivery folder in the project's config file. `ai-chat-export stores
-   --project PROJECT` prints its path as `config.path`. See
-   [Configuration](configuration.md).
+4. Delivered exports go to `~/.ai-chat-export/delivered`. To use another folder, set `dir`
+   under `[export]` in the project's config file. `ai-chat-export stores --project PROJECT`
+   prints that file's path as `config.path`. See [Configuration](configuration.md).
 
 ## Check that it works
 

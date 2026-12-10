@@ -9,7 +9,7 @@ import { createServer as createTcpServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fromDocument, type Config } from '../src/core/config.js';
+import { defaultExportDir, fromDocument, type Config } from '../src/core/config.js';
 import { formatForClient } from '../src/mcp/clients.js';
 import { MANIFEST, markDone, readManifest, reviewPath, setIncluded } from '../src/core/index.js';
 import { createServer, INSTRUCTIONS } from '../src/mcp/server.js';
@@ -276,6 +276,17 @@ describe('mcp server', () => {
     expect(readdirSync(outbox)).toEqual([bundle.split('/').pop()]);
   });
 
+  it('delivers to the default folder when [export] dir is unset', async () => {
+    const { client } = await connect({ config: fromDocument({ auto_discover: false }) });
+    const bundle = previewBundle(tempDir(), ['One']);
+    markDone(bundle);
+    const r = await call(client, 'deliver_bundle', { bundle_path: bundle });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent?.delivered).toBe(
+      join(defaultExportDir(), bundle.split('/').pop() as string),
+    );
+  });
+
   it('refuses again when a change after Done cleared it', async () => {
     const { client } = await connect();
     const bundle = previewBundle(tempDir(), ['One', 'Two']);
@@ -297,10 +308,6 @@ describe('mcp server', () => {
     expect(textOf(await call(client, 'find_sessions', { change: {} }))).toMatch(/needs repo_path/);
     expect(textOf(await call(client, 'deliver_bundle', { bundle_path: '/nowhere' }))).toMatch(
       /^export_failed:/,
-    );
-    const noOutbox = await connect({ config: fromDocument({ auto_discover: false }) });
-    expect(textOf(await call(noOutbox.client, 'deliver_bundle', { bundle_path: '/x' }))).toMatch(
-      /set \[export\] dir/,
     );
     const bad = await client.callTool({ name: 'find_sessions', arguments: { limit: 99 } });
     expect(bad.isError).toBe(true);

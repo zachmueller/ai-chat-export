@@ -116,10 +116,10 @@ working link after the harness relaunches the server.
 ### deliver_bundle
 
 Takes `bundle_path`. It checks the preview, then moves its kept sessions into the delivery folder
-(see [Delivery](bundles.md#delivery)), and returns the `delivered` path, the new
-`bundle_digest`, how many sessions were delivered and left out, `files` (each delivered file's
-`name` and `size_bytes`, the manifest last), and `total_bytes`. The text version lists each file
-with its exact size.
+(`[export] dir`, default `~/.ai-chat-export/delivered`; see [Delivery](bundles.md#delivery)). It
+returns the `delivered` path, the new `bundle_digest`, how many sessions were delivered and left
+out, `files` (each delivered file's `name` and `size_bytes`, the manifest last), and
+`total_bytes`. The text version lists each file with its exact size.
 
 **Confirmation.** Pressing Done on the review page is the confirmation, and the only one.
 Without it, `deliver_bundle` moves nothing and returns a `not_confirmed` error with the review

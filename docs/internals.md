@@ -525,6 +525,7 @@ the row it replaces.
 | Decision | Why |
 |---|---|
 | Export writes a preview; only delivery reaches the pickup folder, after checking the digest, atomically | Nothing reaches a publisher unpreviewed. |
+| The delivery folder defaults to `~/.ai-chat-export/delivered`, one flat folder for every project, created `0700` | A skipped setup step or an unset key no longer makes delivery fail at the last step, and the config is read only at start, so fixing it mid-session didn't help. One folder keeps the publisher's contract to a single place to watch, and bundle names are already unique. The folder holds transcripts, so it's private. |
 | `out_dir` is a parent. Each session entry carries its file's `sha256`, and `bundle_digest` hashes the canonical manifest. | Several previews can share a parent, and a publisher in any language can verify a bundle with a standard hash and sorted-key JSON. |
 | The manifest schema is defined once, in zod, and the JSON Schema generated from it | Delivery and publishers check the same contract. |
 | Optional manifest fields are added within a format version, and the schema file for a version is always its latest | New consumers still read old bundles, and an optional field doesn't make every consumer handle two versions. A consumer with a strict older copy of the schema must refresh it. |

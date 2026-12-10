@@ -27,7 +27,7 @@ describe('cli', () => {
     expect(JSON.parse(r.out).error.code).toBe('usage');
   });
 
-  it('explains a deliver with no delivery directory', async () => {
+  it('reports a deliver of a folder that is not a bundle, or with no bundle', async () => {
     const r = await cli('deliver', '/nowhere');
     expect(r.code).toBe(1);
     expect(JSON.parse(r.out).error.code).toBe('export_failed');
@@ -290,11 +290,15 @@ describe('cli with a config file', () => {
     );
     let r = JSON.parse((await cli('stores', '--project', project)).out);
     expect(r.config).toMatchObject({ file: null, path: file, warnings: [] });
+    expect(r.export).toEqual({
+      dir: join(process.env.CHAT_EXPORT_HOME as string, '.ai-chat-export', 'delivered'),
+      origin: 'default',
+    });
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, `[export]\ndir = "${join(home, 'outbox')}"\n`);
     r = JSON.parse((await cli('stores', '--project', project)).out);
     expect(r.config.file).toBe(file);
-    expect(r.export.dir).toBe(join(home, 'outbox'));
+    expect(r.export).toEqual({ dir: join(home, 'outbox'), origin: 'config' });
     expect(r.review).toEqual({ port: null });
     writeFileSync(file, '[review]\nport = 8377\n');
     r = JSON.parse((await cli('stores', '--project', project)).out);

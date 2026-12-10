@@ -28,9 +28,9 @@ browser. Nothing leaves the preview until you've reviewed it and told the agent 
    folder. Any separate process can pick them up from there. ai-chat-export never uploads
    anything itself.
 
-If no delivery folder is configured, delivery fails with a message saying how to set one, and
-the preview stays where it is. That suits purely local use: the preview folder already holds the
-HTML files. See [Configuration](configuration.md#delivery-folder) to set one.
+The delivery folder is `~/.ai-chat-export/delivered` unless you
+[set another](configuration.md#delivery-folder). For purely local use you can skip delivery: the
+preview folder already holds the HTML files.
 
 ## The review page
 

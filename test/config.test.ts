@@ -6,6 +6,7 @@ import {
   availableSourcesFor,
   checkPattern,
   configPath,
+  defaultExportDir,
   fromDocument,
   projectConfigPath,
   projectKey,
@@ -62,7 +63,10 @@ describe('loading', () => {
       }),
     ]);
     expect(c.search).toEqual(SEARCH_DEFAULTS);
-    expect(c.export).toEqual({});
+    expect(c.export).toEqual({
+      dir: join(home, '.ai-chat-export', 'delivered'),
+      origin: 'default',
+    });
     expect(c.scrub.patterns).toEqual([]);
   });
 
@@ -302,7 +306,14 @@ describe('settings', () => {
       padMs: 3 * 86_400_000,
       defaultLimit: 30,
     });
-    expect(c.export.dir).toBe(join(home, 'outbox'));
+    expect(c.export).toEqual({ dir: join(home, 'outbox'), origin: 'config' });
+  });
+
+  it('delivers to ~/.ai-chat-export/delivered when [export] dir is unset', () => {
+    const fallback = { dir: join(home, '.ai-chat-export', 'delivered'), origin: 'default' };
+    expect(defaultExportDir(env)).toBe(fallback.dir);
+    expect(fromDocument({}, { env }).export).toEqual(fallback);
+    expect(fromDocument({ export: {} }, { env }).export).toEqual(fallback);
   });
 
   it('warns about bad settings and keeps the defaults', () => {
@@ -314,14 +325,17 @@ describe('settings', () => {
       { env },
     );
     expect(c.search).toEqual(SEARCH_DEFAULTS);
-    expect(c.export).toEqual({});
+    expect(c.export).toEqual({
+      dir: join(home, '.ai-chat-export', 'delivered'),
+      origin: 'default',
+    });
     expect(c.warnings).toEqual([
       "unknown config key 'search.extra' is ignored",
       'search.default_base must be a branch name; ignored',
       'search.window_days must be a positive number; using 7',
       'search.pad must be a duration such as 48h, 2d or 90m; using 48h',
       'search.default_limit must be a whole number from 1 to 50; using 15',
-      'export.dir must be a path; ignored',
+      'export.dir must be a path; using ~/.ai-chat-export/delivered',
     ]);
   });
 

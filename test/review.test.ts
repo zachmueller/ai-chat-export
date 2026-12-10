@@ -169,10 +169,6 @@ describe('delivery with a review', () => {
     expect(deliverReviewed(bundle, outbox)).toMatchObject({ sessions: 1, excluded: 1 });
   });
 
-  it('reports a missing delivery folder before asking for Done', () => {
-    expect(() => deliverReviewed(previewBundle(), undefined)).toThrow(/no delivery directory/);
-  });
-
   it('delivers nothing when every session is unchecked', () => {
     const bundle = previewBundle();
     setIncluded(bundle, files(bundle)[0] as string, false);

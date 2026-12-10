@@ -12,7 +12,8 @@ is in the delivery folder.
 2. **Review.** The user unchecks sessions on the review page. Their choices are saved in a
    sidecar file beside the bundle, never inside it, so the bundle stays exactly as exported.
 3. **Delivery.** `deliver_bundle` verifies the preview, then copies the kept sessions into the
-   delivery folder (`[export] dir`) and removes the preview.
+   delivery folder (`[export] dir`, default `~/.ai-chat-export/delivered`) and removes the
+   preview.
 
 A bundle keeps its name from preview to delivery:
 `<yyyymmdd-HHMMSS>_<label slug, or "sessions">_<4 random hex>`.
@@ -148,7 +149,6 @@ Because each session entry carries its file's hash, the one digest covers every 
 - the manifest passes the schema
 - `bundle_digest` and every file's `sha256` still match, and there are no stray files, so
   nothing changed after the preview
-- a delivery folder is configured
 - at least one session is still checked
 - the user pressed Done on the review page, and hasn't changed the selection since
 

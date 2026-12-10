@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -42,8 +50,19 @@ describe('deliverBundle', () => {
     expect(d.total_bytes).toBe(d.files.reduce((n, f) => n + f.size_bytes, 0));
   });
 
-  it('needs a delivery directory', () => {
-    expect(() => deliverBundle(preview(), undefined)).toThrow(/set \[export\] dir/);
+  it('creates a missing delivery folder, and its parents, private to the user', () => {
+    const parent = join(tempDir(), 'dot');
+    const outbox = join(parent, 'delivered');
+    deliverBundle(preview(), outbox);
+    expect(statSync(parent).mode & 0o777).toBe(0o700);
+    expect(statSync(outbox).mode & 0o777).toBe(0o700);
+  });
+
+  it('leaves an existing delivery folder as it is', () => {
+    const outbox = tempDir();
+    chmodSync(outbox, 0o755);
+    deliverBundle(preview(), outbox);
+    expect(statSync(outbox).mode & 0o777).toBe(0o755);
   });
 
   it('refuses anything that changed since the preview', () => {

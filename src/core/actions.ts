@@ -57,7 +57,7 @@ export function exportWithConfig(action: ExportAction, config: Config): Preview 
     {
       selections,
       ...(action.outDir !== undefined ? { outDir: action.outDir } : {}),
-      ...(config.export.dir !== undefined ? { exportDir: config.export.dir } : {}),
+      exportDir: config.export.dir,
       ...(action.label !== undefined ? { label: action.label } : {}),
       ...(action.description !== undefined ? { description: action.description } : {}),
       ...(change ? { change } : {}),
@@ -82,12 +82,11 @@ export function exportWithConfig(action: ExportAction, config: Config): Preview 
  * tied to the bundle digest, and any later change to the selection clears it. Every front end
  * delivers through here, so none of them can skip it.
  */
-export function deliverReviewed(bundlePath: string, exportDir: string | undefined): Delivery {
-  // Pressing Done can't fix a missing delivery folder, so deliverBundle reports that first.
-  if (!exportDir) return deliverBundle(bundlePath, exportDir);
+export function deliverReviewed(bundlePath: string, exportDir: string): Delivery {
   const manifest = readManifest(bundlePath);
   const review = readReview(bundlePath, manifest);
-  // Nor an empty selection: the page disables Done then, and deliverBundle says why.
+  // An empty selection is reported as such, not as a missing Done: the page disables Done then,
+  // and deliverBundle says why.
   const empty = review.excluded.length >= manifest.sessions.length;
   if (review.done_at === null && !empty) {
     throw new NotConfirmedError(

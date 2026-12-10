@@ -65,8 +65,9 @@ Commands:
   review BUNDLE_DIR      serve the bundle's review page on 127.0.0.1 until interrupted;
                          prints {"url"} first. Unchecked sessions are left out on delivery.
       --port N             port to listen on (default: any free port)
-  deliver BUNDLE_DIR     verify a reviewed preview and move the kept sessions into [export] dir;
-                         refused until Done is pressed on the review page
+  deliver BUNDLE_DIR     verify a reviewed preview and move the kept sessions into [export] dir
+                         (default ~/.ai-chat-export/delivered); refused until Done is pressed on
+                         the review page
   mcp                    run the MCP server on stdio (CHAT_EXPORT_LOG_CLIENT=1 logs the client
                          name and version to stderr; CHAT_EXPORT_LOG_CLIENT=/path appends them to
                          that file)
@@ -273,7 +274,7 @@ function storesReport(config: Config) {
       pad: config.search.pad,
       default_limit: config.search.defaultLimit,
     },
-    export: { dir: config.export.dir ?? null },
+    export: { dir: config.export.dir, origin: config.export.origin },
     review: { port: config.review.port ?? null },
     scrub_patterns: config.scrub.patterns.map((p) => p.name),
   };

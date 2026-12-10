@@ -451,7 +451,8 @@ export function createServer(options: ServerOptions = {}): McpServer {
     {
       title: 'Deliver a checked preview',
       description:
-        'Moves a preview bundle from export_sessions into the configured delivery folder ([export] dir), ' +
+        'Moves a preview bundle from export_sessions into the delivery folder ([export] dir, default ' +
+        '~/.ai-chat-export/delivered), ' +
         'where a separate publishing process picks it up. Only the sessions the user kept on the review ' +
         'page are delivered, under a manifest listing just those. Call it only after get_review and the ' +
         "user's explicit go-ahead. It refuses with not_confirmed until the user has pressed Done on the " +
@@ -478,12 +479,6 @@ export function createServer(options: ServerOptions = {}): McpServer {
     },
     (args) =>
       guard(async () => {
-        if (!config.export.dir) {
-          return fail(
-            'export_failed',
-            'no delivery directory: set [export] dir in the config file to deliver bundles',
-          );
-        }
         // Pressing Done on the review page is the user's confirmation, and the only one: it's
         // tied to the bundle digest, and any later toggle clears it. The core refuses without it
         // too; checking here lets the error carry the review link. A harness's own tool approval

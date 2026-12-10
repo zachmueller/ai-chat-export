@@ -104,15 +104,16 @@ beside the bundle, so you can stop and restart it. See
 
 ## deliver
 
-Verifies a reviewed preview, and moves its kept sessions into the configured delivery folder.
+Verifies a reviewed preview, and moves its kept sessions into the delivery folder (`[export]
+dir`, default `~/.ai-chat-export/delivered`).
 
 ```text
 ai-chat-export deliver BUNDLE_DIR
 ```
 
-It fails if the bundle changed after export, if no delivery folder is configured, or if every
-session was unchecked. It also refuses, with `not_confirmed`, until Done has been pressed on the
-bundle's review page, so run [`review`](#review) first.
+It fails if the bundle changed after export, or if every session was unchecked. It also
+refuses, with `not_confirmed`, until Done has been pressed on the bundle's review page, so run
+[`review`](#review) first.
 
 It prints the delivered path, the new `bundle_digest`, how many sessions were delivered and
 left out, `files` (each delivered file's `name` and `size_bytes`, the manifest last), and
@@ -123,7 +124,8 @@ left out, `files` (each delivered file's `name` and `size_bytes`, the manifest l
 The resolved stores, where each came from (`default` or `config`), whether each is `ok`,
 `missing`, or `disabled`, the search, delivery, and review page settings, and any config
 warnings.
-`config.path` is the file it looked for, and `config.file` the one it read.
+`config.path` is the file it looked for, and `config.file` the one it read. `export.dir` is the
+delivery folder, and `export.origin` says whether it's the `default` or set in the `config`.
 
 ```text
 ai-chat-export stores

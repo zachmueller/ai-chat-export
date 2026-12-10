@@ -50,7 +50,8 @@ export interface Config {
   /** Every store: defaults and configured ones, disabled ones included (with `enabled: false`). */
   stores: StoreSpec[];
   search: SearchSettings;
-  export: { dir?: string };
+  /** `dir`: where delivery puts reviewed bundles. `origin` says whether the config set it. */
+  export: { dir: string; origin: 'default' | 'config' };
   /** `port`: the review page's port. Unset means a free port picked at start. */
   review: { port?: number };
   scrub: { patterns: ScrubRule[] };
@@ -106,6 +107,11 @@ export function defaultStoreSpecs(env: NodeJS.ProcessEnv = process.env): StoreSp
     spec('kiro-v3', join(h, '.kiro', 'sessions')),
     spec('kiro-cli-v2', join(h, '.kiro', 'sessions', 'cli')),
   ];
+}
+
+/** The delivery folder when `[export] dir` isn't set: `~/.ai-chat-export/delivered`. */
+export function defaultExportDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(home(env), '.ai-chat-export', 'delivered');
 }
 
 /** Where the config file is looked for: `--config`, `--project`, `CHAT_EXPORT_CONFIG`, then XDG. */
@@ -339,19 +345,23 @@ function searchSettings(raw: unknown, warn: (m: string) => void): SearchSettings
   return s;
 }
 
-function exportSettings(raw: unknown, env: NodeJS.ProcessEnv, warn: (m: string) => void) {
-  const out: { dir?: string } = {};
-  if (raw === undefined) return out;
+function exportSettings(
+  raw: unknown,
+  env: NodeJS.ProcessEnv,
+  warn: (m: string) => void,
+): Config['export'] {
+  const fallback: Config['export'] = { dir: defaultExportDir(env), origin: 'default' };
+  if (raw === undefined) return fallback;
   if (!isObject(raw)) {
     warn('[export] must be a table; ignored');
-    return out;
+    return fallback;
   }
   unknownKeys(raw, ['dir'], 'export.', warn);
-  if (raw.dir !== undefined) {
-    if (typeof raw.dir === 'string' && raw.dir.trim() !== '') out.dir = expandHome(raw.dir, env);
-    else warn('export.dir must be a path; ignored');
-  }
-  return out;
+  if (raw.dir === undefined) return fallback;
+  if (typeof raw.dir === 'string' && raw.dir.trim() !== '')
+    return { dir: expandHome(raw.dir, env), origin: 'config' };
+  warn('export.dir must be a path; using ~/.ai-chat-export/delivered');
+  return fallback;
 }
 
 /** Below 1024 is reserved for system services on most hosts. */

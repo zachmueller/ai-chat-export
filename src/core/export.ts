@@ -85,7 +85,7 @@ export interface ExportRequest {
   /** Copied into the manifest's `extensions` untouched. */
   metadata?: Record<string, string>;
   createdBy?: string;
-  /** The delivery directory, if configured. A preview may never be written inside it. */
+  /** The delivery directory (`config.export.dir`). A preview may never be written inside it. */
   exportDir?: string;
   now?: Date;
 }
@@ -464,14 +464,9 @@ export interface DeliverOptions {
  */
 export function deliverBundle(
   bundlePath: string,
-  exportDir: string | undefined,
+  exportDir: string,
   options: DeliverOptions = {},
 ): Delivery {
-  if (!exportDir) {
-    throw new ExportError(
-      'no delivery directory: set [export] dir in the config file to deliver bundles',
-    );
-  }
   const source = resolve(bundlePath);
   const name = basename(source);
   if (name.startsWith('.'))
@@ -508,7 +503,9 @@ export function deliverBundle(
     out = { ...pruned, bundle_digest: manifestDigest(pruned) };
   }
 
-  mkdirSync(exportDir, { recursive: true });
+  // Bundles hold transcripts, so a folder created here is private to the user, like a
+  // preview's temp folder. An existing folder keeps its mode.
+  mkdirSync(exportDir, { recursive: true, mode: 0o700 });
   const target = join(exportDir, name);
   if (existsSync(target))
     throw new ExportError(`${target} already exists; bundles are never overwritten`);
